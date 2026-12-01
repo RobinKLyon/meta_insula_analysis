@@ -1,0 +1,76 @@
+paths:
+  bids: ../../DATA/PBLT_BIDS
+  atlas_python: C:/Users/Robin/anaconda3/envs/meta_env/python.exe
+  roi_file: ../../../JULICH_ATLAS_PARTIALISATION/PBLT_ROIs_all_sheets_julich.xlsx
+  roi_julich_fallback: ../../../JULICH_ATLAS_PARTIALISATION/PBLT_ROIs_cut_julich.xlsx
+
+task: PBLT
+subjects: []  # Vide = tous les participants BIDS.
+
+coordinates:
+  excel_fallback: true
+  allow_single_excel_contact: true
+  use_insular_contact_for_mixed_bipoles: true
+  require_explicit_outside: true
+
+selection:
+  parcellation:
+    atlas: julich
+    space: mni152
+  regions:
+    dorsal: [Id4, Id6, Id7]
+    ventral: [Ia2, Ia3, Id8, Id9, Id10]
+    posterior: [Id1, Id2, Id3, Id5, Ig1, Ig2, Ig3, Ia1]
+  methods:
+    julich: [dorsal, ventral, posterior]
+    excel: [dorsal, ventral, posterior]
+    julich_contact: [dorsal, ventral, posterior]
+
+events:
+  require_behavior_match: false
+  measured_only: true
+
+epoch:
+  tmin: -6.0
+  tmax: 3.0
+  sfreq: 512
+  resample_half_length: 10
+  resample_kaiser_beta: 5.0
+
+tfr:
+  first_frequency_hz: 4
+  octave_step: 0.1
+  frequency_points: 58
+  low_frequency_max_hz: 32
+  low_cycles: 6
+  high_window_seconds: 0.1875
+  smoothing_divisor: 3
+  time_step_samples: 20
+  output_tmin: -4
+  output_tmax: 2.5
+  demean_epoch: true
+  power_db: true
+  workers: 4
+  batch_size: 12
+
+integration:
+  tmin: 0
+  tmax: 1
+  baseline: raw
+  baseline_tmin: -1.3
+  baseline_tmax: -0.7
+  bands:
+    Theta: [4, 8]
+    Alpha: [8, 12]
+    Beta: [12, 30]
+    Gamma: [30, 50]
+    HFA: [50, 150]
+
+tfr_analysis:
+  enabled: true
+  weight_by_patient: true
+  vlim: 3
+  alpha: 0.05
+  min_trials_per_outcome: 3
+  window_seconds: 0.2
+  contrasts: [gain, loss, gain_vs_loss]

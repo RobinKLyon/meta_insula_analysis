@@ -1,0 +1,60 @@
+paths:
+  bids: ../../DATA/PBLT_BIDS
+  plot_python: C:/Users/Robin/anaconda3/envs/insula-plot/python.exe
+  surface_assets: C:/Users/Robin/neuromaps-data/atlases
+
+methods: [julich, excel, julich_contact]
+alpha: 0.05
+
+barplots:
+  enabled: true
+  bands: all
+  regions: [dorsal, ventral, posterior]
+  fisher:
+    alpha: 0.05
+    correction: none  # Seuil historique par bande et signe. fdr_bh est également possible.
+
+models:
+  per_band: true
+  per_band_preset: regional_patient
+  all_bands: true
+  contrasts: [gain, loss, gain_vs_loss]
+  p_adjustment: fdr_bh
+  workers: 3
+
+temporal_response_categories:
+  enabled: true
+  sign: both
+  bands: all
+  regions: [dorsal, ventral, posterior]
+  mode: both  # interval, cumulative ou both
+  window_start: 0.0
+  window_end: 1.0
+  step: 0.25
+  interval_size: 0.25
+  n_points: null
+  smooth_window: 1
+
+tfr_power_by_response_category:
+  enabled: true
+  sign: both
+  bands: all
+  regions: [dorsal, ventral, posterior]
+  categories: [loss_only, gain_only, both, both_prefer_loss, both_prefer_gain, neither]
+  tmin: -1.0
+  tmax: 2.0
+
+insula:
+  enabled: true
+  bands: all
+  colors: [response, t_value]
+  signs: [positive, negative]
+  include_neither: [true, false]
+  t_limit: 13
+  workers: 3
+
+comparisons:
+  enabled: true
+  regions: [dorsal, ventral]
+  insula_bands: all
+  disagreement_maps: true
