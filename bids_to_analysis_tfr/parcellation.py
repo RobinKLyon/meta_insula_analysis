@@ -79,8 +79,9 @@ def assign(coordinates, config, config_path):
         source = Path(folder) / "positions.tsv"
         result = Path(folder) / "labels.tsv"
         write_table(source, coordinates)
+        profile_args = ["--profile", config["profile"]] if "profile" in config else []
         subprocess.run([str(interpreter), "-B", "-m", "bids_to_analysis_tfr.parcellation",
-                        str(config_path), str(source), str(result)], cwd=PROJECT, check=True)
+                        str(config_path), str(source), str(result), *profile_args], cwd=PROJECT, check=True)
         return read_table(result)
 
 
@@ -89,5 +90,6 @@ if __name__ == "__main__":
     parser.add_argument("config", type=Path)
     parser.add_argument("coordinates", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--profile")
     args = parser.parse_args()
-    write_table(args.output, point_labels(read_table(args.coordinates), load_config(args.config)))
+    write_table(args.output, point_labels(read_table(args.coordinates), load_config(args.config, args.profile)))

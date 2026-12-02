@@ -1,0 +1,23 @@
+# VS Code
+.vscode/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Log files
+*.log
+
+# Recordings and their derivatives must never enter the repository, even by mistake
+*.trc
+*.TRC
+*.edf
+*.EDF
+*.dat
+*.vhdr
+*.vmrk
+*.eeg
+*.fif
+*.tsv
+*.xlsx

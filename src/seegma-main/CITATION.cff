@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+message: "If you use sEEGma, please cite it as below."
+type: software
+title: "sEEGma: sEEG Mapping and Analysis"
+abstract: >-
+  sEEGma takes stereo-EEG from the clinical files to the analysis. It localises
+  and names the electrode contacts from the post-implantation CT, preprocesses
+  the recordings (channel selection and naming, cleaning, trigger and behaviour
+  alignment, bad channels, BIDS export, band envelopes and epochs), and provides
+  the analysis tools the group shares (spectral, connectivity, statistics,
+  decoding, figures).
+authors:
+  - family-names: Faivre
+    given-names: Nathan
+    affiliation: "Laboratoire de Psychologie et NeuroCognition (LPNC), Univ. Grenoble Alpes, CNRS"
+    orcid: "https://orcid.org/0000-0001-6011-4921"
+  - family-names: Boscher
+    given-names: Flore
+    affiliation: "Laboratoire de Psychologie et NeuroCognition (LPNC), Univ. Grenoble Alpes, CNRS"
+    orcid: "https://orcid.org/0009-0005-1615-1369"
+  # TBD: further authors to be added before the first release
+  - name: "TBD"
+repository-code: "https://gricad-gitlab.univ-grenoble-alpes.fr/lpnc-nfaivre/seegma"
+license:
+  - MIT
+  - Apache-2.0
+  - CC-BY-4.0
+version: "0.4.0"
+date-released: 2026-11-19
+keywords:
+  - stereo-EEG
+  - intracranial EEG
+  - electrode localisation
+  - preprocessing
+  - BIDS

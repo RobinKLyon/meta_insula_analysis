@@ -1,0 +1,7 @@
+# pip packages of the seegma environment for linux-64, with hashes (see seegma-linux-64.explicit.txt)
+micromed-io == 0.4.5 --hash=sha256:38961decde113d594af6fdbb666248cfd24ab6c54101a3c4d9c4ecaf7c6988ae
+neo == 0.14.4 --hash=sha256:0cd863424e35dddd768d713cfcc48cb06ab127fe1b5b132a0793c82975de5be4
+pylsl == 1.18.5 --hash=sha256:4875d91988aa2cd0a7dad8fdb4d2069d4729d1fbf858620a16e58d4d08980b3f
+pyprep == 0.9.0 --hash=sha256:3613bfd3ba6359819da0a362395857d52e3347193b2c7a14821842a7c9c58220
+quantities == 0.16.4 --hash=sha256:cd8e82339eb553d8bee0bda0e41a80b91e21795e1174e7d8a82db8e6de2663f6
+specparam == 2.0.0rc7 --hash=sha256:a8d4535ec36cce2037d3a6dce190a08749a3f71f3d0f527978ee36b51c1590cf

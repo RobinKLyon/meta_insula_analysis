@@ -1,0 +1,37 @@
+SleepSEEG in sEEGma
+===================
+
+Four files of sEEGma are adapted from
+
+    SleepSEEG: Matlab code for sleep scoring based on intracranial EEG (v.2.2)
+    (c) Nicolás von Ellenrieder, McGill University, 2025
+    https://doi.org/10.5281/zenodo.15065944
+
+which its author distributes under the Creative Commons Attribution 4.0 International licence
+(CC BY 4.0). The text of that licence is at
+
+    https://creativecommons.org/licenses/by/4.0/legalcode
+
+The files:
+
+    library/seegma/sleep/sleepseeg.py
+    library/seegma/sleep/features.py
+    library/seegma/sleep/model.py
+    library/seegma/sleep/models/sleepseeg_models.json
+
+What was changed:
+
+    - the MATLAB code (SleepSEEG.m) was translated to Python;
+    - the reading of EDF files was replaced by arrays, and the channel dialog by the use of every
+      pair of neighbouring contacts;
+    - the classification trees and cluster centres of SleepSEEG_models.mat were written as JSON,
+      their values unchanged (library/seegma/sleep/models/export_sleepseeg_models.m);
+    - a bipolar channel without a finite feature in the night is ignored; a contact numbered 0 is
+      paired with contact 1; the first epoch can start elsewhere than at :29 or :59 s.
+
+These four files stay under CC BY 4.0: the MIT licence of sEEGma does not cover them. They come
+without warranty of any kind.
+
+The method is described in: von Ellenrieder et al., SleepSEEG: automatic sleep scoring using
+intracranial EEG recordings only, Journal of Neural Engineering, 2022. Cite it, and the Zenodo
+record above, when the sleep scoring of sEEGma is used.

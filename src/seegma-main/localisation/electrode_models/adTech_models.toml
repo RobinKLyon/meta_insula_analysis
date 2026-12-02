@@ -1,0 +1,225 @@
+# Ad-Tech electrode models implanted at UAB.
+#
+# Written from "Depth Electrode Spacing Analysis for BrainLab.xlsx" (UAB), which gives, for every
+# reference, the distance from the lead's tip to each edge of each contact. What is below is the
+# distance between contact CENTRES, which is where a CT peak sits: the midpoints of those edges.
+#
+# Three families, told apart by their diameter and contact length:
+#   RD   sEEG, 0.86 mm across, 2.29 mm contacts
+#   SD   Spencer probe, 1.12 mm across, 2.41 mm contacts
+#   BF   Behnke-Fried macro-micro, 1.28 mm across, 1.57 mm contacts (the microwires leave no CT peak)
+# The "thalamic" references (SP47X, SP48X, SP49X) are the clustered ones: 4, 6 or 8 contacts 3 mm
+# apart at the tip, then 5 mm for the rest.
+#
+# KEEP ONLY WHAT UAB IMPLANTS. A reference that is in this file but never used can still win a fit
+# and describe a lead wrongly - that is how a 3 mm model once cut a 16-contact lead in two.
+#
+# See docs/localisation/reference.md, section "Electrode models".
+
+# --- RD10's: Ad-Tech RD Depth Electrodes Contact Spacing: Center to Center of Contact = Varied Contact Length = 2.29mm Diameter = 0.86 mm
+
+[[model]]
+name = "RD10R-SP03X-000"
+nb_contacts = 10
+contact_distance = 3
+contact_length = 2.29
+active_length = 29.29
+
+[[model]]
+name = "RD10R-SP04X-000"
+nb_contacts = 10
+contact_distance = 4
+contact_length = 2.29
+active_length = 38.29
+
+[[model]]
+name = "RD10R-SP05X-000"
+nb_contacts = 10
+contact_distance = 5
+contact_length = 2.29
+active_length = 47.29
+
+[[model]]
+name = "RD10R-SP06X-000"
+nb_contacts = 10
+contact_distance = 6
+contact_length = 2.29
+active_length = 56.29
+
+[[model]]
+name = "RD10R-SP07X-000"
+nb_contacts = 10
+contact_distance = 7
+contact_length = 2.29
+active_length = 65.29
+
+[[model]]
+name = "RD10R-SP08X-000"
+nb_contacts = 10
+contact_distance = 8
+contact_length = 2.29
+active_length = 74.29
+
+# --- RD's: Ad-Tech RD Depth Electrodes Contact Spacing: Center to Center of Contact = 5mm Contact Length = 2.29mm Diameter = 0.86mm
+
+[[model]]
+name = "RD06R-SP05X-000"
+nb_contacts = 6
+contact_distance = 5
+contact_length = 2.29
+active_length = 27.29
+
+[[model]]
+name = "RD08R-SP05X-000"
+nb_contacts = 8
+contact_distance = 5
+contact_length = 2.29
+active_length = 37.29
+
+[[model]]
+name = "RD12R-SP05X-000"
+nb_contacts = 12
+contact_distance = 5
+contact_length = 2.29
+active_length = 57.29
+
+[[model]]
+name = "RD14R-SP05X-000"
+nb_contacts = 14
+contact_distance = 5
+contact_length = 2.29
+active_length = 67.29
+
+[[model]]
+name = "RD16R-SP05X-000"
+nb_contacts = 16
+contact_distance = 5
+contact_length = 2.29
+active_length = 77.29
+
+# --- RD Thalamics: Ad-Tech RD Depth Electrodes Contact Spacing: Center to Center of Contact = 3mm Clustered/5mm Contact Length = 2.29mm Diameter = 0.86 mm
+
+[[model]]
+name = "RD16R-SP47X-000"
+nb_contacts = 16
+contact_distance = [3, 3, 3, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5]
+contact_length = 2.29
+active_length = 71.29
+
+[[model]]
+name = "RD16R-SP48X-000"
+nb_contacts = 16
+contact_distance = [3, 3, 3, 3, 3, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5]
+contact_length = 2.29
+active_length = 67.29
+
+[[model]]
+name = "RD16R-SP49X-000"
+nb_contacts = 16
+contact_distance = [3, 3, 3, 3, 3, 3, 3, 5, 5, 5, 5, 5, 5, 5, 5]
+contact_length = 2.29
+active_length = 63.29
+
+# --- SD's: Ad-Tech SD Depth Electrodes Contact Spacing: Center to Center of Contact = 5mm Contact Length = 2.41mm Diameter = 1.12 mm
+
+[[model]]
+name = "SD04R-SP05X-000"
+nb_contacts = 4
+contact_distance = 5
+contact_length = 2.41
+active_length = 17.41
+
+[[model]]
+name = "SD06R-SP05X-000"
+nb_contacts = 6
+contact_distance = 5
+contact_length = 2.41
+active_length = 27.41
+
+[[model]]
+name = "SD08R-SP05X-000"
+nb_contacts = 8
+contact_distance = 5
+contact_length = 2.41
+active_length = 37.41
+
+[[model]]
+name = "SD10R-SP05X-000"
+nb_contacts = 10
+contact_distance = 5
+contact_length = 2.41
+active_length = 47.41
+
+[[model]]
+name = "SD12R-SP05X-000"
+nb_contacts = 12
+contact_distance = 5
+contact_length = 2.41
+active_length = 57.41
+
+[[model]]
+name = "SD14R-SP05X-000"
+nb_contacts = 14
+contact_distance = 5
+contact_length = 2.41
+active_length = 67.41
+
+[[model]]
+name = "SD16R-SP05X-000"
+nb_contacts = 16
+contact_distance = 5
+contact_length = 2.41
+active_length = 77.41
+
+[[model]]
+name = "SD12R-SP10X-000"
+nb_contacts = 12
+contact_distance = 10
+contact_length = 2.41
+active_length = 112.41
+
+# --- SD Thalamics: Ad-Tech SD Depth Electrodes Contact Spacing: Center to Center of Contact = 3mm Clustered/5mm Contact Length = 2.41mm Diameter = 1.12 mm
+
+[[model]]
+name = "SD16R-SP47X-000"
+nb_contacts = 16
+contact_distance = [3, 3, 3, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5]
+contact_length = 2.41
+active_length = 71.41
+
+[[model]]
+name = "SD16R-SP48X-000"
+nb_contacts = 16
+contact_distance = [3, 3, 3, 3, 3, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5]
+contact_length = 2.41
+active_length = 67.41
+
+[[model]]
+name = "SD16R-SP49X-000"
+nb_contacts = 16
+contact_distance = [3, 3, 3, 3, 3, 3, 3, 5, 5, 5, 5, 5, 5, 5, 5]
+contact_length = 2.41
+active_length = 63.41
+
+# --- Behnke Fried: Ad-Tech BF Depth Electrodes Contact Spacing: Center to Center of Contact = 3mm Clustered/5.5mm Contact Length = 1.57 mm Diameter = 1.28 mm
+
+[[model]]
+name = "BF08R-SP21X-0C3"
+nb_contacts = 8
+contact_distance = [3, 5.5, 5.5, 5.5, 5.5, 5.5, 5.5]
+contact_length = 1.57
+active_length = 37.57
+
+[[model]]
+name = "BF010R-SP21X-0C3"
+nb_contacts = 10
+contact_distance = [3, 5.5, 5.5, 5.5, 5.5, 5.5, 5.5, 5.5, 5.5]
+contact_length = 1.57
+active_length = 48.57
+
+[[model]]
+name = "BF012R-SP21X-0C3"
+nb_contacts = 12
+contact_distance = [3, 5.5, 5.5, 5.5, 5.5, 5.5, 5.5, 5.5, 5.5, 5.5, 5.5]
+contact_length = 1.57
+active_length = 59.57

@@ -1,0 +1,74 @@
+# The seegma environment: everything sEEGma needs (localisation, preprocessing, analysis), on
+# Windows, macOS and Linux. Exact versions per system: seegma-<platform>.lock.yml, next to this file.
+#
+#   conda env create -f environments/seegma-<platform>.lock.yml     (recommended: tested versions)
+#   conda env create -f environments/seegma.yml                     (latest versions)
+#   conda activate seegma
+#   pip install -e . --no-deps                                      (from the repository root)
+#
+# Regenerate the lock files after editing this one (needs conda-lock):
+#   conda-lock -f environments/seegma.yml -p linux-64 -p osx-64 -p osx-arm64 -p win-64 \
+#              --lockfile environments/conda-lock.yml
+#   conda-lock render --kind env -p <platform> --filename-template "seegma-{platform}.lock" environments/conda-lock.yml
+# then, in each seegma-<platform>.lock.yml: add 'name: seegma' and drop pip's 'mne ==' line (conda's
+# mne-base provides it). conda-lock.yml is an intermediate: not committed.
+# torch (AiED, the IED detector of step03 and step06) is the CPU build, from two places. On Linux and macOS,
+# conda-forge's 'cpu_generic' pytorch, built against the environment's OpenBLAS and OpenMP: PyTorch's
+# own macOS wheel carries a second libomp, and importing it aborts the process (OMP Error #15).
+# On Windows conda-forge builds torch only against MKL, so it comes from PyTorch's CPU index, written
+# into seegma-win-64.lock.yml by hand: the exact file (torch == 2.14.1+cpu) and its hash, with torch's
+# pure-Python dependencies absent from the conda part (fsspec, mpmath, networkx, sympy) and their
+# PyPI hashes. The Unix lock files of 2026-10-14 were solved with every package pinned to its version
+# of the lock before, so that adding torch moved nothing else (hence pytorch 2.10 there). The same on
+# 2026-10-15 for yasa 0.8.0 (conda-forge): 52 packages added on linux-64 and 56 on the other systems,
+# none moved (conda create --dry-run on each platform, the lock's packages as pins; conda-lock was
+# not run, so conda-lock.yml is not up to date: regenerate it before the next real re-lock). The same on
+# 2026-10-21 for dcm2niix 1.0.20260724: it alone added on each system (CONDA_OVERRIDE_OSX=13.0 for macOS).
+# The same on 2026-10-23 for plotly 7.1.0 (noarch): it alone added on each system (CONDA_OVERRIDE_GLIBC=2.35
+# for linux-64, whose matplotlib needs glibc 2.28).
+# On Windows, create the environment from its lock file: this file's conda pytorch line has no
+# Windows build, and conda-lock refuses the --extra-index-url line (drop it to lock win-64, then
+# write torch into the lock by hand as above).
+name: seegma
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - numpy
+  - libblas=*=*openblas    # not MKL: MKL 2026 crashes numpy.linalg on Windows when python.exe runs
+                           # without the environment activated (VS Code's external terminal...)
+  - scipy
+  - pandas
+  - matplotlib
+  - pyqt=5.15              # the windows of the pipeline (crop, channel inspection, electrode names)
+  - mne-base>=1.11         # mne without pyvista/VTK
+  - mne-bids>=0.19
+  - mne-qt-browser
+  - mne-connectivity
+  - edfio                  # EDF writing (the EDF copy, the BIDS dataset)
+  - openpyxl               # .xlsx tables
+  - xlrd                   # .xls reference tables (localisation)
+  - psutil                 # available RAM, to size chunks
+  - filelock
+  - nibabel                # localisation
+  - dcm2niix               # localisation: a CT or T1 still in DICOM, converted to NIfTI
+  - nilearn                # glass brains (localisation QC, electrode names, analysis figures)
+  - plotly                 # the interactive figures of seegma.report (hover, zoom, a menu per channel)
+  - scikit-learn           # decoding, RSA
+  - statsmodels            # mixed models, OLS (brings patsy)
+  - joblib
+  - pytorch=*=cpu_generic*  # [unix]
+  - torchvision=*=cpu*      # [unix]
+  - yasa                   # sleep staging of the scalp EEG (step05_A), spindles and slow waves (seegma.sleep); brings numba,
+                           # seaborn, antropy, lightgbm, lspopt, outdated, pyriemann, tensorpac, sleepecg
+  - pytest
+  - pip
+  - pip:
+      - micromed-io==0.4.5 # Micromed .TRC reader; not on conda-forge
+      - neo==0.14.4        # Neuralynx .ncs reader (seegma.io.neuralynx); brings quantities
+      - pyprep>=0.9,<0.10  # step03's noise criterion; uses pyprep internals, so the minor version is pinned
+      - specparam>=1       # spectral parameterisation (seegma.spectral; works with 1.x and 2.x)
+      # Windows only (see above): torch from PyTorch's CPU index
+      - --extra-index-url https://download.pytorch.org/whl/cpu  # [win]
+      - torch>=2 ; sys_platform == "win32"           # [win]
+      - torchvision>=0.15 ; sys_platform == "win32"  # [win]

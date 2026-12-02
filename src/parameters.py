@@ -10,7 +10,8 @@ BANDS = {
 }
 
 
-BAND_DISPLAY_NAMES = {"HFA": "BGA"}
+BAND_DISPLAY_NAMES = {"HFA": "BGA", "aperiodic_exponent": "Exposant apériodique",
+                      "aperiodic_offset": "Offset apériodique"}
 
 
 def format_band_label(band):

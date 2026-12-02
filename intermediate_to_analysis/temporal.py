@@ -59,22 +59,21 @@ def spectral_sites(paths, users, integration, bands):
                 yield site, times, outcomes, {band: value[:, :, 0] for band, value in bands_by_site.items()}
 
 
-def window_row(site, band, trials, outcomes, times, spec):
+def window_row(site, band, trials, outcomes, times, spec, comparisons):
     mode, start, end = spec
     mask = (times >= start) & (times <= end)
     if mask.sum() < 2:
         return None
     integral = trapezoid(trials[:, mask], times[mask], axis=1)
-    values = {code: integral[(outcomes == code) & np.isfinite(integral)] for code in range(4)}
-    gain_difference, gain_p = compare(values, 2, 0)
-    loss_difference, loss_p = compare(values, 1, 3)
-    overall_difference, overall_p = compare(values, 2, 1)
-    if not np.isfinite([gain_p, loss_p, overall_p]).any():
+    codes = {code for pair in comparisons.values() for code in pair}
+    values = {code: integral[(outcomes == code) & np.isfinite(integral)] for code in codes}
+    tests = {role: compare(values, *pair) for role, pair in comparisons.items()}
+    if not any(np.isfinite(p_value) for _, p_value in tests.values()):
         return None
     return dict(site_id=site, band=band, window_start=start, window_end=end, window_mode=mode,
-                interval_size=end-start, n_timepoints=int(mask.sum()), gain_difference=gain_difference,
-                loss_difference=loss_difference, overall_difference=overall_difference,
-                p_raw_gain=gain_p, p_raw_loss=loss_p, p_raw_overall=overall_p)
+                interval_size=end-start, n_timepoints=int(mask.sum()),
+                **{f"{role}_difference": difference for role, (difference, _) in tests.items()},
+                **{f"p_raw_{role}": p_value for role, (_, p_value) in tests.items()})
 
 
 def requested_bands(section, integration):
@@ -85,6 +84,11 @@ def requested_bands(section, integration):
 
 
 def temporal_analyses(target, paths, sites, responses, integration, settings):
+    task = settings["task_definition"]
+    categories = task["response_categories"]
+    comparisons = {role: task["contrasts"][categories[role]]["outcomes"] for role in ("gain", "loss", "overall")}
+    trace_reference = categories["trace_reference"]
+    trace_events = dict(zip(categories["trace_labels"], (comparisons[role][0] for role in ("gain", "loss"))))
     temporal = {**settings["temporal_response_categories"], "alpha": settings["alpha"]}
     category = settings["tfr_power_by_response_category"]
     temporal_bands = requested_bands(temporal, integration) if temporal["enabled"] else []
@@ -100,7 +104,7 @@ def temporal_analyses(target, paths, sites, responses, integration, settings):
         for site, times, outcomes, values in spectral_sites(paths, users, integration, bands):
             for band in temporal_bands:
                 for spec in windows:
-                    row = window_row(site, band, values[band], outcomes, times, spec)
+                    row = window_row(site, band, values[band], outcomes, times, spec, comparisons)
                     if row is not None:
                         measurements.append(row)
             if category_bands:
@@ -108,7 +112,8 @@ def temporal_analyses(target, paths, sites, responses, integration, settings):
                 if mask.sum() < 2:
                     raise ValueError("Too few TFR time points for the response-category plots")
                 for band in category_bands:
-                    events = {code: event_t_values(values[band][:, mask], outcomes, code) for code in (2, 1)}
+                    events = {code: event_t_values(values[band][:, mask], outcomes, code, trace_reference)
+                              for code in trace_events.values()}
                     traces[(site, band)] = {"times": times[mask], "by_event": events}
         print(f"{len(measurements)} site × band × window tests, {len(traces)} site × band traces")
     for method, cohort in sites.groupby("method", sort=False):
@@ -131,4 +136,5 @@ def temporal_analyses(target, paths, sites, responses, integration, settings):
                         found.append({"site_id": row.site_id, "band": row.band, "position": row.position,
                                       "positive": row.positive_category, "negative": row.negative_category,
                                       **traces[key]})
-                render_traces(destination, found, category, integration, category_bands, regions)
+                render_traces(destination, found, category, integration, category_bands, regions,
+                              trace_events, trace_reference)

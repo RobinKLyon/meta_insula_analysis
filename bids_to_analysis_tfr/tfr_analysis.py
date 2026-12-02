@@ -11,7 +11,8 @@ import pandas as pd
 from scipy.stats import mannwhitneyu
 from statsmodels.stats.multitest import multipletests
 
-from .common import CONTRASTS, CONTRAST_LABELS, REGIONS, atomic_target, write_json, write_table
+from .cache import analysis_signature, cached_analysis
+from .common import REGIONS, atomic_target, write_json, write_table
 from .intermediate import corrected_power
 from src.power import integrate_frequency
 from src.statistics import welch
@@ -50,24 +51,32 @@ def window_tests(first, second, windows, minimum):
     return adjusted
 
 
-def plot_maps(folder, contrast, panels, freqs, times, limit):
+def save_png(figure, target):
+    """Publish the completed PNG through the same atomic writer as the data files."""
+    try:
+        with atomic_target(target) as temporary, temporary.open("wb") as stream:
+            figure.savefig(stream, format="png", dpi=180)
+    finally:
+        plt.close(figure)
+
+
+def plot_maps(folder, contrast, label, panels, freqs, times, limit):
     figure, axes = plt.subplots(1, len(panels), squeeze=False, figsize=(4 * len(panels), 4.3),
                                 layout="constrained", sharey=True)
     order = sorted(panels, key=lambda region: list(REGIONS).index(region) if region in REGIONS else len(REGIONS))
     for ax, region in zip(axes[0], order):
         values, _ = panels[region]
         image = ax.pcolormesh(times, freqs, values, cmap="RdBu_r", vmin=-limit, vmax=limit, shading="auto")
-        ax.set(title=REGIONS.get(region, region), xlabel="Temps après feedback (s)", yscale="log")
+        ax.set(title=REGIONS.get(region, region), xlabel="Temps après événement (s)", yscale="log")
         if times[0] <= 0 <= times[-1]:
             ax.axvline(0, color="black", linewidth=0.7)
     axes[0, 0].set_ylabel("Fréquence (Hz)")
     figure.colorbar(image, ax=axes[0].tolist(), label="t moyen")
-    figure.suptitle(CONTRAST_LABELS[contrast])
-    figure.savefig(folder / f"cartes_t_{contrast}.png", dpi=180)
-    plt.close(figure)
+    figure.suptitle(label)
+    save_png(figure, folder / f"cartes_t_{contrast}.png")
 
 
-def plot_series(folder, name, contrast, table, band_names, field, xlabel, ylabel):
+def plot_series(folder, name, contrast, label, table, band_names, field, xlabel, ylabel):
     regions = {"dorsal": "#3b6fb6", "ventral": "#d16f43", "posterior": "#5c9570"}
     have = [band for band in band_names if table["band"].eq(band).any()]
     if not have:
@@ -83,25 +92,23 @@ def plot_series(folder, name, contrast, table, band_names, field, xlabel, ylabel
     axes[0, 0].legend(frameon=False, loc="upper right", ncol=len(regions))
     axes[-1, 0].set_xlabel(xlabel)
     figure.supylabel(ylabel)
-    figure.suptitle(CONTRAST_LABELS[contrast])
-    figure.savefig(folder / f"{name}_{contrast}.png", dpi=180)
-    plt.close(figure)
+    figure.suptitle(label)
+    save_png(figure, folder / f"{name}_{contrast}.png")
 
 
-def group_outputs(root, maps, series, intervals, counts, times, freqs, settings, bands):
+def group_outputs(root, maps, series, intervals, counts, times, freqs, settings, bands, contrasts):
     root.mkdir(parents=True, exist_ok=True)
     with atomic_target(root / "cartes_t.h5") as temporary, h5py.File(temporary, "w") as output:
         output.create_dataset("time", data=times)
         output.create_dataset("frequency", data=freqs)
         output.attrs["weighting"] = "patient" if settings["weight_by_patient"] else "site"
         for (method, contrast), by_region in maps.items():
-            folder = root / method
-            folder.mkdir(exist_ok=True)
             for region, (values, n) in by_region.items():
                 group = output.require_group(f"{method}/{contrast}/{region}")
                 group.create_dataset("t", data=values)
                 group.create_dataset("n_units", data=n)
-            plot_maps(folder, contrast, by_region, freqs, times, settings["vlim"])
+    for (method, contrast), by_region in maps.items():
+        plot_maps(root / method, contrast, contrasts[contrast]["label"], by_region, freqs, times, settings["vlim"])
     for mapping, name in ((series, "t_par_region"), (counts, "sites_responsifs")):
         rows = [row for values in mapping.values() for row in values]
         if rows:
@@ -110,7 +117,8 @@ def group_outputs(root, maps, series, intervals, counts, times, freqs, settings,
             field = "t" if name == "t_par_region" else "responsive_sites"
             ylabel = "t moyen" if field == "t" else "Nombre de sites responsifs"
             for (method, contrast), data in table.groupby(["method", "contrast"], sort=False):
-                plot_series(root / method, name, contrast, data, bands, field, "Temps après feedback (s)", ylabel)
+                plot_series(root / method, name, contrast, contrasts[contrast]["label"], data, bands, field,
+                            "Temps après événement (s)", ylabel)
     write_json(root / "metadata.json", {
         "weighting": "patient" if settings["weight_by_patient"] else "site",
         "test_t": "two-sided Welch t, computed per site before averaging",
@@ -120,9 +128,26 @@ def group_outputs(root, maps, series, intervals, counts, times, freqs, settings,
 
 
 def analyze_tfr(paths, selected, config, root):
+    folder = root / "group" / "tfr"
+    signature = analysis_signature({
+        "stage": "tfr_statistics", "task": config["task"], "statistics": config["tfr_analysis"],
+        "integration": config["integration"], "bands": list(config["integration"]["bands"]),
+        "contrasts": config["task_definition"]["contrasts"], "recordings": paths,
+        "selection": selected[["participant_id", "site_id", "method", "region"]].to_csv(index=False),
+    }, paths, "bids_to_analysis_tfr")
+    subjects = selected["participant_id"].unique()
+    stats_files = [root / subject / "ieeg" / f"{subject}_task-{config['task']}_desc-pbltwelch_stats.h5"
+                   for subject in subjects]
+    with cached_analysis(folder, "tfr_statistics", signature, extra=stats_files) as pending:
+        if pending:
+            _analyze_tfr(paths, selected, config, root)
+
+
+def _analyze_tfr(paths, selected, config, root):
     settings, analysis = config["tfr_analysis"], config["integration"]
     bands = list(analysis["bands"])
-    contrasts = {name: CONTRASTS[name] for name in settings["contrasts"]}
+    definitions = config["task_definition"]["contrasts"]
+    contrasts = {name: definitions[name]["outcomes"] for name in settings["contrasts"]}
     by_subject = defaultdict(list)
     for path in paths:
         with h5py.File(path) as source:
@@ -215,4 +240,4 @@ def analyze_tfr(paths, selected, config, root):
             for i, band in enumerate(bands) for j, (lo, hi, _) in enumerate(intervals) if tested[i, j]
         )
     if maps:
-        group_outputs(root / "group" / "tfr", maps, series, intervals, counts, times, freqs, settings, bands)
+        group_outputs(root / "group" / "tfr", maps, series, intervals, counts, times, freqs, settings, bands, definitions)

@@ -1,0 +1,43 @@
+/*-- scss:defaults --*/
+$font-size-root: 16px;
+// wide enough for the reference's longest module name (seegma.localisation.freesurfer) on one line
+$grid-sidebar-width: 300px;
+
+/*-- scss:rules --*/
+// the diagram at the top of each part: the slides are 16:9 and dense, so they use the full width
+img.part-diagram {
+  width: 100%;
+  margin: 1rem 0 1.5rem;
+  border: 1px solid rgba(127, 127, 127, 0.25);
+  border-radius: 4px;
+  background: #fff;
+}
+
+.navbar-brand img {
+  max-height: 40px;
+}
+
+// the three parts on the landing page (Quarto turns each into a <section>)
+.part-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0;
+}
+.part-grid > * {
+  border: 1px solid rgba(127, 127, 127, 0.3);
+  border-radius: 6px;
+  padding: 1rem 1.1rem 0.4rem;
+}
+.part-grid h3 {
+  margin-top: 0;
+  font-size: 1.1rem;
+}
+
+// the reference's summary tables: a module or function name on one line, the description wraps
+.reference-page main table td:first-child {
+  white-space: nowrap;
+}
+.reference-page main table td:first-child a {
+  word-break: normal;
+}

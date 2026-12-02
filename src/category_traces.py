@@ -22,23 +22,23 @@ CATEGORIES = [
 ]
 
 
-def event_t_values(epochs: np.ndarray, outcomes: np.ndarray, event_code: int) -> np.ndarray:
-    """Test event power against outcome-zero power at each post-event time."""
+def event_t_values(epochs: np.ndarray, outcomes: np.ndarray, event_code: int, reference: int) -> np.ndarray:
+    """Test event power against the configured reference at each time."""
     event_epochs = epochs[outcomes == event_code]
-    zero_epochs = epochs[outcomes == 0]
-    if len(event_epochs) < 2 or len(zero_epochs) < 2:
+    reference_epochs = epochs[outcomes == reference]
+    if len(event_epochs) < 2 or len(reference_epochs) < 2:
         return np.full(epochs.shape[1], np.nan)
     with np.errstate(invalid="ignore", divide="ignore"):
         return ttest_ind(
             event_epochs,
-            zero_epochs,
+            reference_epochs,
             axis=0,
             equal_var=False,
             nan_policy="omit",
         ).statistic
 
 
-def render_traces(root, traces, settings, integration, bands, regions):
+def render_traces(root, traces, settings, integration, bands, regions, outcome_codes, reference):
     """Save the original sign, band, category and region figures and trace CSVs."""
     if not traces:
         return
@@ -49,9 +49,8 @@ def render_traces(root, traces, settings, integration, bands, regions):
     csv_dir = root / "data" / "tfr_power_by_response_category"
     write_json(csv_dir / "analysis_parameters.json", {
         **settings, "bands": bands, "regions": regions, "baseline": integration["baseline"],
-        "shaded_window": [integration_tmin, integration_tmax], "reference_outcome_for_both_events": 0,
+        "shaded_window": [integration_tmin, integration_tmax], "reference_outcome_for_both_events": reference,
     })
-    outcome_codes = {"+1": 2, "-1": 1}
     for sign in signs:
         for band in args.bands:
             for category in args.categories:
@@ -106,7 +105,7 @@ def render_traces(root, traces, settings, integration, bands, regions):
                             if item["position"] == region
                             and item["band"] == band
                         )
-                        color = "#16803C" if event == "+1" else "#A80000"
+                        color = "#16803C" if event == next(iter(outcome_codes)) else "#A80000"
                         axis.plot(
                             time_values,
                             values,
@@ -155,7 +154,7 @@ def render_traces(root, traces, settings, integration, bands, regions):
                         f"{region.title()} — {band} — {category} ({sign})"
                     )
                     axis.set_xlabel("Time (s)")
-                    axis.set_ylabel("t-value (event vs outcome 0)")
+                    axis.set_ylabel(f"t-value (event vs outcome {reference})")
                     axis.grid(alpha=0.25)
                     axis.legend(loc="best")
                     figure.tight_layout()

@@ -52,7 +52,7 @@ def comparisons(target, selected, responses, record):
     write_csv(folder / "overlap.csv", pd.DataFrame(summaries))
     write_json(root / "config.json", record)
     lines = [
-        "# Désaccords anatomiques PBLT", "",
+        f"# Désaccords anatomiques {settings['task']}", "",
         "Régions de l’audit — " + ", ".join(options["regions"]) + ".", "",
         "| Méthodes | Sites A | Sites B | Communs | Accords | A seuls | B seuls | Région | Position |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
@@ -70,20 +70,22 @@ def comparisons(target, selected, responses, record):
 
 
 def compare_figures(target, config):
-    from .models import LMM_NAMES, PER_BAND
-    from .responses import CONTRAST_NAMES
+    from .models import PER_BAND
     from .views import montage
     from src.lmm_joint import RESULT_FOLDER
 
     methods = config["methods"]
+    task = config["task_definition"]
+    definitions = task["contrasts"]
     output = target / "comparisons" / "fig" / "summary"
     if config["barplots"]["enabled"]:
-        for calculation in CONTRAST_NAMES.values():
+        for contrast in config["barplots"]["contrasts"]:
+            calculation = definitions[contrast]["figure"]
             name = f"{calculation}_by_band_and_region.png"
             images = [(METHOD_LABELS[method], target / method / "fig/summary" / calculation / name)
                       for method in methods]
             montage([(label, path) for label, path in images if path.is_file()], output / name)
-        for sign in ("positive", "negative"):
+        for sign in (("positive", "negative") if task.get("response_categories") else ()):
             name = f"merged_gain_loss_site_responses_{sign}_by_region.png"
             images = []
             for method in methods:
@@ -94,7 +96,7 @@ def compare_figures(target, config):
             montage(images, output / name)
     model = config["models"]
     for short in model["contrasts"]:
-        contrast = LMM_NAMES[short]
+        contrast = definitions[short]["model_name"]
         for scale in ("raw", "scaled"):
             images = []
             for enabled, folder, label in ((model["per_band"], PER_BAND, "par bande"),

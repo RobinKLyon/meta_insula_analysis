@@ -1,0 +1,66 @@
+__pycache__/
+.vscode/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.DS_Store
+.ipynb_checkpoints/
+
+# The working configuration of generate_anatomy_file.py holds local paths: never shared. A new user
+# copies localisation/template_cfg_anatomy.py to it.
+localisation/cfg_anatomy.py
+preprocessing/test.py
+preprocessing/cfg.py
+# the other configurations of a checkout (--config / SEEGMA_CFG: cfg_brno.py, cfg_night.py...)
+preprocessing/cfg_*.py
+# the templates of each study, kept by whoever runs it: the repository shares only template_cfg.py
+preprocessing/template_cfg_*.py
+
+# NiiVue (seegma.localisation.view) is fetched on first use into the user's cache; a copy put by hand in
+# the library for a machine without Internet stays out of the repository (3 MB)
+library/seegma/_assets/niivue-*.js
+library/seegma/localisation/niivue-*.js
+
+# conda-lock intermediate (the per-platform seegma-*.lock.yml are what is shared)
+environments/conda-lock.yml
+
+# Patient data must never enter the repository, wherever it is dropped by mistake: recordings,
+# images, and the tables and outputs made from them (anatomy files, preproc tables, behaviour, BIDS).
+# The few files of these kinds that ARE part of the repository are listed after them, with '!'.
+*.trc
+*.TRC
+*.edf
+*.EDF
+*.bdf
+*.dat
+*.vhdr
+*.vmrk
+*.eeg
+*.fif
+*.nii
+*.nii.gz
+*.mgz
+*.dcm
+*.minf
+*.trm
+*.mat
+*.csv
+*.tsv
+*.xlsx
+*.xls
+*.log
+!preprocessing/data/template_preproc_table.csv
+!localisation/leads_table_example.csv
+
+# Claude Code session settings (local to each machine)
+.claude/
+
+# make_slides.py writes each slide as .svg, .pdf and .png: only the .svg (editable) is shared
+docs/slides/*.pdf
+docs/slides/*.png
+# the report ex_stats.py writes
+tutorial/tutorial_report.html

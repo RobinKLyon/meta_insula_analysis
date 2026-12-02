@@ -12,26 +12,7 @@ from scipy.stats import norm, ttest_1samp
 import statsmodels.formula.api as smf
 from statsmodels.stats.multitest import multipletests
 
-from .parameters import BANDS, format_band_label
-
-
-CONTRASTS = {
-    "gain_plus1_vs_zero": {
-        "outcomes": (0, 2),
-        "labels": ("0", "+1"),
-        "description": "gain: +1 versus 0",
-    },
-    "loss_zero_vs_minus1": {
-        "outcomes": (1, 3),
-        "labels": ("-1", "0"),
-        "description": "loss: 0 versus -1",
-    },
-    "minus1_vs_plus1": {
-        "outcomes": (1, 2),
-        "labels": ("-1", "+1"),
-        "description": "overall: +1 versus -1",
-    },
-}
+from .parameters import BAND_DISPLAY_NAMES, format_band_label
 
 
 P_ADJUST_METHODS = {
@@ -44,16 +25,16 @@ P_ADJUST_METHODS = {
 
 MODEL_PRESETS = {
     "regional": {
-        "formula": "response_value ~ outcome_binary * ventral + C(site_id)",
+        "formula": "response_value ~ outcome_binary + outcome_binary:ventral + C(site_id)",
         "description": "Regional interaction with site fixed effects",
     },
     "regional_patient": {
-        "formula": "response_value ~ outcome_binary * ventral + C(site_id)",
+        "formula": "response_value ~ outcome_binary + outcome_binary:ventral + C(site_id)",
         "description": "Regional interaction with site fixed effects and patient random intercept",
     },
     "main_effects": {
-        "formula": "response_value ~ outcome_binary + ventral + C(site_id)",
-        "description": "Outcome and region main effects without interaction",
+        "formula": "response_value ~ outcome_binary + C(site_id)",
+        "description": "Common outcome slope with site intercepts absorbing region main effects",
     },
     "outcome_only": {
         "formula": "response_value ~ outcome_binary + C(site_id)",
@@ -62,19 +43,19 @@ MODEL_PRESETS = {
 }
 
 
-def prepare_trials(integrated_data, contrast_name):
+def prepare_trials(integrated_data, contrast):
     """Combine site data and encode the selected task contrast as 0/1."""
-    contrast = CONTRASTS[contrast_name]
+    outcomes = contrast["model_outcomes"]
     frames = []
     for site_data in integrated_data:
         if site_data["position"].iloc[0] not in {"dorsal", "ventral"}:
             continue
-        subset = site_data[site_data["outcome"].isin(contrast["outcomes"])].copy()
+        subset = site_data[site_data["outcome"].isin(outcomes)].copy()
         if subset.empty:
             continue
         outcome_to_binary = {
-            contrast["outcomes"][0]: 0,
-            contrast["outcomes"][1]: 1,
+            outcomes[0]: 0,
+            outcomes[1]: 1,
         }
         subset["outcome_binary"] = subset["outcome"].map(outcome_to_binary)
         subset["ventral"] = (subset["position"] == "ventral").astype(int)
@@ -135,11 +116,10 @@ def fit_band_model(model_data, band, model_name="regional"):
 
     if model_name not in MODEL_PRESETS:
         raise ValueError(f"Unknown model preset: {model_name}")
+    # Each site belongs to one region. Site intercepts already span the region
+    # intercept, and site slopes already span the region-by-outcome term.
     region_formula = MODEL_PRESETS[model_name]["formula"]
-    site_formula = (
-        "response_value ~ outcome_binary * ventral + "
-        "outcome_binary:C(site_id) + C(site_id)"
-    )
+    site_formula = "response_value ~ C(site_id) + outcome_binary:C(site_id)"
     def fit_model(formula, groups):
         model = smf.mixedlm(
             formula,
@@ -181,18 +161,18 @@ def fit_band_model(model_data, band, model_name="regional"):
         outcome_name = "outcome_binary"
         interaction_name = "outcome_binary:ventral"
         dorsal_estimate = float(regional_params.get(outcome_name, np.nan))
-        ventral_estimate = dorsal_estimate + float(
-            regional_params.get(interaction_name, np.nan)
-        )
         dorsal_se = float(
             np.sqrt(regional_covariance.loc[outcome_name, outcome_name])
         )
-        ventral_variance = (
-            regional_covariance.loc[outcome_name, outcome_name]
-            + regional_covariance.loc[interaction_name, interaction_name]
-            + 2 * regional_covariance.loc[outcome_name, interaction_name]
-        )
-        ventral_se = float(np.sqrt(max(ventral_variance, 0)))
+        ventral_estimate, ventral_se = dorsal_estimate, dorsal_se
+        if interaction_name in regional_params:
+            ventral_estimate += float(regional_params[interaction_name])
+            ventral_variance = (
+                regional_covariance.loc[outcome_name, outcome_name]
+                + regional_covariance.loc[interaction_name, interaction_name]
+                + 2 * regional_covariance.loc[outcome_name, interaction_name]
+            )
+            ventral_se = float(np.sqrt(max(ventral_variance, 0)))
         dorsal_p = normal_two_sided_p_value(dorsal_estimate, dorsal_se)
         ventral_p = normal_two_sided_p_value(ventral_estimate, ventral_se)
         interaction_estimate = float(region_fitted.params.get("outcome_binary:ventral", np.nan))
@@ -274,16 +254,19 @@ def fit_band_model(model_data, band, model_name="regional"):
 
 def analyze_contrast(
     integrated_data,
-    contrast_name,
+    contrast,
+    measures,
     p_adjust_method="fdr_bh",
     model_name="regional",
 ):
-    """Fit one model per frequency band for one gain or loss contrast."""
-    model_data = prepare_trials(integrated_data, contrast_name)
+    """Fit one model per measure for a task contrast."""
+    model_data = prepare_trials(integrated_data, contrast)
+    if model_data.empty:
+        raise ValueError(f"No trial matches {contrast['model_label']}")
     model_rows = []
     site_slope_frames = []
     errors = []
-    for band in BANDS:
+    for band in measures:
         try:
             model_info = fit_band_model(model_data, band, model_name=model_name)
             site_slope_frames.append(model_info.pop("site_slopes"))
@@ -329,13 +312,13 @@ def significance_stars(p_value):
 
 
 def plot_regional_delta_forest(
-    model_results, contrast_name, output_path, scaled=False
+    model_results, contrast, output_path, scaled=False
 ):
     """Plot the regional slope difference with 95% confidence intervals."""
     available = model_results.dropna(
         subset=["interaction_estimate", "interaction_ci_low", "interaction_ci_high"]
     )
-    bands = [band for band in BANDS if band in set(available["band"])]
+    bands = available["band"].drop_duplicates().tolist()
     if not bands:
         return
     figure, axis = plt.subplots(
@@ -389,7 +372,7 @@ def plot_regional_delta_forest(
         + (" scaled by band" if scaled else "")
         + ", 95% CI)"
     )
-    tick_labels = bands
+    tick_labels = [BAND_DISPLAY_NAMES.get(band, band) for band in bands]
     if scaled:
         tick_labels = [
             f"{format_band_label(band)}\n"
@@ -399,7 +382,7 @@ def plot_regional_delta_forest(
     axis.set_yticks(y_positions, tick_labels)
     joint = "model_preset" in values and values["model_preset"].eq("all_bands").all()
     axis.set_title(
-        f"Regional slope difference: {CONTRASTS[contrast_name]['description']}"
+        f"Regional slope difference: {contrast['model_label']}"
         + ("\nJoint all-bands model" if joint else "")
     )
     axis.grid(axis="x", alpha=0.25)
@@ -410,12 +393,12 @@ def plot_regional_delta_forest(
 
 
 def plot_regional_deltas(
-    model_results, contrast_name, output_path, scaled=False
+    model_results, contrast, output_path, scaled=False
 ):
     """Plot dorsal and ventral regional outcome slopes side by side."""
     required = ["dorsal_delta", "ventral_delta", "dorsal_delta_se", "ventral_delta_se"]
     available = model_results.dropna(subset=required).copy()
-    bands = [band for band in BANDS if band in set(available["band"])]
+    bands = available["band"].drop_duplicates().tolist()
     if not bands:
         return
     if scaled:
@@ -516,7 +499,7 @@ def plot_regional_deltas(
         + " (95% CI)"
     )
     axis.set_title(
-        f"Regional outcome slopes: {CONTRASTS[contrast_name]['description']}"
+        f"Regional outcome slopes: {contrast['model_label']}"
     )
     axis.legend(frameon=False)
     axis.grid(axis="x", alpha=0.25)
@@ -528,12 +511,12 @@ def plot_regional_deltas(
 
 
 def plot_site_slopes(
-    site_results, model_results, contrast_name, output_path, scaled=False
+    site_results, model_results, contrast, output_path, scaled=False
 ):
     """Plot site slopes in one independently scaled subfigure per band."""
     if site_results.empty:
         return
-    bands = [band for band in BANDS if band in set(site_results["band"])]
+    bands = site_results["band"].drop_duplicates().tolist()
     if not bands:
         return
     values = site_results.copy()
@@ -662,7 +645,7 @@ def plot_site_slopes(
             )
     figure.suptitle(
         f"Site-specific outcome slopes: "
-        f"{CONTRASTS[contrast_name]['description']}"
+        f"{contrast['model_label']}"
     )
     figure.tight_layout()
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -672,7 +655,7 @@ def plot_site_slopes(
 
 def save_results(
     output_root,
-    contrast_name,
+    contrast,
     model_results,
     site_results,
     errors,
@@ -680,6 +663,7 @@ def save_results(
     figures=True,
 ):
     """Save model tables, summaries, plots, and model text summaries."""
+    contrast_name = contrast["model_name"]
     output_root = Path(output_root)
     data_dir = output_root / "data" / "mixed_model_regression" / contrast_name
     figure_root = (
@@ -723,11 +707,10 @@ def save_results(
         "bands for this contrast.\n"
         "dorsal_delta_p_fdr and ventral_delta_p_fdr: FDR-adjusted "
         "p-values for the dorsal and ventral outcome slopes against zero.\n"
-        "The regional model is response_value ~ outcome_binary * ventral "
-        "+ C(site_id) + (1 | patient).\n"
-        "The site-slope model adds outcome_binary:C(site_id) to this formula. "
-        "Site-specific slopes include the site interaction and the regional "
-        "ventral effect where applicable.\n"
+        "The regional interaction model uses outcome_binary, outcome_binary:ventral "
+        "and site intercepts, plus a patient random intercept. Site intercepts "
+        "absorb the region main effect.\n"
+        "The site-slope model fits one outcome slope per site and a patient random intercept.\n"
         "Colored figure stars are shown only when the corresponding regional "
         "95% confidence interval excludes zero. Black stars indicate a "
         "significant FDR-adjusted regional interaction.\n",
@@ -737,31 +720,31 @@ def save_results(
         return
     plot_regional_delta_forest(
         model_results,
-        contrast_name,
+        contrast,
         raw_dir / f"{contrast_name}_regional_delta_forest.png",
     )
     plot_regional_delta_forest(
         model_results,
-        contrast_name,
+        contrast,
         scaled_dir / f"{contrast_name}_regional_delta_forest.png",
         scaled=True,
     )
     plot_regional_deltas(
         model_results,
-        contrast_name,
+        contrast,
         raw_dir / f"{contrast_name}_regional_deltas.png",
         scaled=False,
     )
     plot_regional_deltas(
         model_results,
-        contrast_name,
+        contrast,
         scaled_dir / f"{contrast_name}_regional_deltas.png",
         scaled=True,
     )
     plot_site_slopes(
         site_results,
         model_results,
-        contrast_name,
+        contrast,
         site_dir / f"{contrast_name}_site_slopes.png",
         scaled=False,
     )

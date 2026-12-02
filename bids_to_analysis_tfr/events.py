@@ -5,30 +5,13 @@ from collections import defaultdict
 import numpy as np
 import pandas as pd
 
-from .common import OUTCOMES, read_table, write_table
+from .common import read_table, write_table
+from src.task_config import event_mapping, event_value, outcome_labels
 
 
 EVENT_COLUMNS = ["trial_id", "sample", "onset", "event_row", "outcome_code", "outcome",
                  "trial_type", "programmatic", "behavior_match", "behavior_trial_index",
                  "presentation_trial", "response_button", "response_time", "included", "exclusion"]
-
-
-GAIN_CORRECT = {13, 18, 23, 28}
-
-
-GAIN_INCORRECT = {14, 19, 24, 29}
-
-
-LOSS_INCORRECT = {33, 38, 43, 48}
-
-
-LOSS_CORRECT = {34, 39, 44, 49}
-
-
-FEEDBACK_CODES = (
-    GAIN_CORRECT | GAIN_INCORRECT |
-    LOSS_INCORRECT | LOSS_CORRECT
-)
 
 
 def identical_windows(left, right, width=12):
@@ -51,13 +34,6 @@ def identical_windows(left, right, width=12):
             for j in choices if len(reverse[j]) == 1}
 
 
-def outcome(code):
-    base = code // 5 * 5
-    if base < 30:
-        return 2 if code == base + 3 else 0
-    return 1 if code == base + 3 else 3
-
-
 def audit_events(run, config, root):
     paths = config["paths"]
     options = config["events"]
@@ -66,9 +42,17 @@ def audit_events(run, config, root):
         raise FileNotFoundError(source)
     rows = read_table(source)
     rows["event_row"] = np.arange(1, len(rows) + 1)
-    for column in ("code", "sample", "onset"):
-        rows[column] = pd.to_numeric(rows[column], errors="coerce")
-    feedback = rows[rows["code"].isin(FEEDBACK_CODES)].copy().sort_values(["sample", "event_row"])
+    definition = config["task_definition"]
+    mapping = event_mapping(definition)
+    labels = outcome_labels(definition)
+    column = definition["events"]["column"]
+    if not {column, "onset"} <= set(rows):
+        raise ValueError(f"Expected columns {column!r} and 'onset' in {source}")
+    rows["onset"] = pd.to_numeric(rows["onset"], errors="coerce")
+    rows["sample"] = (pd.to_numeric(rows["sample"], errors="coerce") if "sample" in rows
+                      else np.rint(rows["onset"] * run.fs))
+    rows["event_value"] = rows[column].map(event_value)
+    feedback = rows.loc[rows["event_value"].isin(mapping)].copy().sort_values(["sample", "event_row"])
     measured = feedback.get("programmatic", pd.Series("", index=feedback.index)).astype(str).str.lower().eq("false")
     measured |= feedback.get("on_measured_signal", pd.Series("", index=feedback.index)).astype(str).isin(["1", "1.0"])
     if "programmatic" not in feedback and "on_measured_signal" not in feedback:
@@ -78,24 +62,27 @@ def audit_events(run, config, root):
     if not beh_path.is_file():
         beh_path = run.input("beh.tsv")
     behavior = read_table(beh_path) if beh_path.is_file() else pd.DataFrame()
-    if "outcome_code" in behavior:
-        valid_codes = pd.to_numeric(behavior["outcome_code"], errors="coerce").isin(FEEDBACK_CODES)
-        behavior = behavior.loc[valid_codes]
+    behavior_column = definition["events"].get("behavior_column")
+    if behavior_column in behavior:
+        behavior["event_value"] = behavior[behavior_column].map(event_value)
+        behavior = behavior.loc[behavior["event_value"].isin(mapping)]
     else:
         behavior = behavior.iloc[:0]
     behavior = behavior.reset_index(drop=True)
-    candidates = feedback.loc[feedback["eligible"] & feedback["sample"].notna()].drop_duplicates(["sample", "code"])
-    codes = candidates["code"].astype(int).tolist()
-    beh_codes = behavior["outcome_code"].astype(int).tolist() if not behavior.empty else []
+    candidates = feedback.loc[feedback["eligible"] & feedback["sample"].notna()].drop_duplicates(["sample", "event_value"])
+    codes = candidates["event_value"].tolist()
+    beh_codes = behavior["event_value"].tolist() if not behavior.empty else []
     matches = (dict(enumerate(range(len(codes)))) if codes == beh_codes else identical_windows(codes, beh_codes))
     by_event = {event_row: matches.get(i) for i, event_row in enumerate(candidates["event_row"])}
     start = round(config["epoch"]["tmin"] * run.fs)
     stop = round(config["epoch"]["tmax"] * run.fs) + 1
     seen = set()
     events = []
+    numeric = all(value.lstrip("-").isdigit() for value in mapping)
     for row in feedback.itertuples(index=False):
         sample = int(row.sample) if np.isfinite(row.sample) and row.sample == int(row.sample) else None
-        code = int(row.code)
+        code = int(row.event_value) if numeric else row.event_value
+        outcome = mapping[row.event_value]
         index = by_event.get(row.event_row)
         meta = behavior.iloc[index] if index is not None else {}
         reason = ""
@@ -113,7 +100,7 @@ def audit_events(run, config, root):
             seen.add((sample, code))
         events.append(dict(
             trial_id=f"{run.key}:{row.event_row}", sample=sample, onset=row.onset, event_row=row.event_row,
-            outcome_code=code, outcome=outcome(code), trial_type=OUTCOMES[outcome(code)],
+            outcome_code=code, outcome=outcome, trial_type=labels[outcome],
             programmatic=getattr(row, "programmatic", ""), behavior_match=index is not None,
             behavior_trial_index=meta.get("trial_index"), presentation_trial=meta.get("presentation_trial"),
             response_button=meta.get("response_button"), response_time=meta.get("response_time"),
@@ -121,7 +108,7 @@ def audit_events(run, config, root):
         ))
     output = pd.DataFrame(events, columns=EVENT_COLUMNS)
     if output.loc[output["included"], "sample"].duplicated().any():
-        raise ValueError(f"Conflicting feedback codes at the same sample in {source}")
+        raise ValueError(f"Conflicting task events at the same sample in {source}")
     destination = run.output(root, paths["bids"], "desc-pbltepochs_events.tsv")
     write_table(destination, output)
     return output

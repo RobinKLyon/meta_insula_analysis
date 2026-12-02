@@ -1,0 +1,26 @@
+# The CI of the public repository of sEEGma: every commit is a release, whose website this job builds
+# and GitLab Pages publishes at https://seegma.gitlab.io/seegma/. The tests run before each release,
+# in the development repository.
+pages:
+  image: condaforge/miniforge3:24.11.3-0
+  timeout: 1h
+  variables:
+    QUARTO_VERSION: "1.9.38"
+    CONDA_PKGS_DIRS: "$CI_PROJECT_DIR/.conda-pkgs"
+    PIP_CACHE_DIR: "$CI_PROJECT_DIR/.pip-cache"
+    MPLBACKEND: Agg
+  cache:
+    key:
+      files:
+        - environments/seegma-linux-64.lock.yml
+    paths:
+      - .conda-pkgs/
+      - .pip-cache/
+  script:
+    - bash docs/site/ci_build.sh
+    - mv docs/_site public
+  artifacts:
+    paths:
+      - public
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

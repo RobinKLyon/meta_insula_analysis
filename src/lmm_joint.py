@@ -5,8 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from .lmm import CONTRASTS, adjust_p_values, normal_two_sided_p_value
-from .parameters import BANDS
+from .lmm import adjust_p_values, normal_two_sided_p_value
 from .mixed_reml import GROUPS, fit_reml
 
 
@@ -14,9 +13,9 @@ RESULT_FOLDER = "mixed_model_regression_all_bands"
 FORMULA = "response ~ band * outcome * position"
 
 
-def trial_table(integrated):
+def trial_table(integrated, measures, outcomes):
     columns = ["patient", "position", "contact_index", "trial_index", "outcome"]
-    sites = [frame[[*columns, *BANDS]] for frame in integrated
+    sites = [frame.loc[frame["outcome"].isin(outcomes), [*columns, *measures]] for frame in integrated
              if frame["position"].iloc[0] in {"dorsal", "ventral"}]
     if not sites:
         raise ValueError("The joint model needs dorsal and ventral sites.")
@@ -24,27 +23,28 @@ def trial_table(integrated):
     trials["site_id"] = trials["contact_index"].astype(str)
     if trials.duplicated(["patient", "site_id", "trial_index"]).any():
         raise ValueError("Each trial must occur once per site before stacking frequency bands.")
-    data = trials.melt(id_vars=[*columns, "site_id"], value_vars=list(BANDS),
+    data = trials.melt(id_vars=[*columns, "site_id"], value_vars=measures,
                        var_name="band", value_name="power")
     data = data[np.isfinite(data.power)].reset_index(drop=True)
     powers = data.groupby("band")["power"]
     scales = powers.std()
-    if scales.empty or not (np.isfinite(scales) & scales.gt(0)).all():
-        raise ValueError("Each modeled band needs finite, non-constant trial values.")
-    if data.groupby(["band", "outcome", "position"]).ngroups != len(scales) * 4 * 2:
-        raise ValueError("Every modeled band requires all four outcomes in both regions.")
+    if set(scales.index) != set(measures) or not (np.isfinite(scales) & scales.gt(0)).all():
+        raise ValueError("Each modeled measure needs finite, non-constant trial values.")
+    if data.groupby(["band", "outcome", "position"]).ngroups != len(measures) * len(outcomes) * 2:
+        raise ValueError("Every modeled measure requires all requested contrast outcomes in both regions.")
     data["response"] = (data.power - data.band.map(powers.mean())) / data.band.map(scales)
     data["site_band"] = data.site_id + ":" + data.band
     data["site_outcome"] = data.site_id + ":" + data.outcome.astype(str)
     return data, scales
 
 
-def fit_and_save(output, integrated, p_adjust_method, *, contrasts=CONTRASTS):
-    data, scales = trial_table(integrated)
+def fit_and_save(output, integrated, p_adjust_method, *, contrasts, measures):
+    outcomes = {code for spec in contrasts for code in spec["model_outcomes"]}
+    data, scales = trial_table(integrated, measures, outcomes)
     print(f"Joint LMM: {len(data)} band-by-trial observations, {len(scales)} bands, "
           f"{data.patient.nunique()} patients", flush=True)
     labels, beta, cov, diagnostics = fit_reml(data)
-    bands = [band for band in BANDS if band in scales]
+    bands = measures
     cells = dict(zip(labels, np.eye(len(beta))))
     target = Path(output) / "data" / RESULT_FOLDER
     target.mkdir(parents=True, exist_ok=True)
@@ -66,9 +66,9 @@ def fit_and_save(output, integrated, p_adjust_method, *, contrasts=CONTRASTS):
         se = float(np.sqrt(variance) * scale)
         return estimate, se, normal_two_sided_p_value(estimate, se)
 
-    for name in dict.fromkeys(contrasts):
-        spec = CONTRASTS[name]
-        before, after = spec["outcomes"]
+    for spec in contrasts:
+        name = spec["model_name"]
+        before, after = spec["model_outcomes"]
         rows = []
         for band in bands:
             scale = float(scales[band])

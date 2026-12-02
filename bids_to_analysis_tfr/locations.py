@@ -3,11 +3,12 @@
 import csv
 import json
 import re
+import sys
 
 import numpy as np
 import pandas as pd
 
-from .common import REGIONS, read_table
+from .common import PROJECT, REGIONS, read_table
 from src.bids_geometry import (
     MISSING, contact_key, entities, excel_bipole, excel_dv_labels, exported_region, has_point, mni_table, patient_key,
     native_positions, point, workbook_points, workbook_rows,
@@ -82,14 +83,27 @@ def coordinates(runs, config):
             raise ValueError(f"Conflicting aINS labels for {index}")
         excel_labels[index] = next(iter(unique), "")
     options = config["coordinates"]
+    prepared = paths.get("prepared_localizations")
+    if prepared:
+        sys.path.insert(0, str(PROJECT.parent))
+        from prepare_pblt_data_to_bidification.localizations import prepared_localization
+
     result = []
     for subject in sorted({run.subject for run in runs}):
         patient = patient_key(subject)
+        localization_source = source_by_subject.get(subject, "")
+        intranat = localization_source == "intranat_csv"
         patient_runs = [run for run in runs if run.subject == subject]
         pairs = {key: pair for run in patient_runs for key, pair in run.pairs.items()}
         paths_for_subject = [run.path for run in patient_runs]
-        native, factor = mni_table(paths_for_subject)
-        explicit, csv_contacts = extra_native_rows(paths_for_subject, subject)
+        if prepared:
+            (native, factor), localization_source = prepared_localization(prepared, subject, contact_key)
+            intranat = localization_source == "intranat_csv"
+            explicit, csv_contacts = {}, {}
+        else:
+            native, factor = mni_table(paths_for_subject, intranat=intranat)
+            explicit, csv_contacts = ({}, {}) if intranat else extra_native_rows(paths_for_subject, subject)
+        contact_source = f"{localization_source}_contact" if prepared else "bids_contact"
         for contact, row in csv_contacts.items():
             if contact not in native or not has_point(point(native[contact], factor)):
                 scaled = {f"{prefix}{axis}": row[f"{prefix}{axis}"] / factor
@@ -104,22 +118,24 @@ def coordinates(runs, config):
             if extra and has_point(direct) and not np.allclose(direct, extra[0]):
                 raise ValueError(f"Conflicting native bipolar coordinates for {key}")
             if has_point(direct):
-                xyz, source = direct, "bids_bipolar_columns"
+                xyz = direct
+                source = f"{localization_source}_bipole" if prepared else "bids_bipolar_columns"
             elif extra:
                 xyz, exported = extra
                 source = "bids_bipolar_row"
-            elif has_point(midpoint):
-                xyz, source = midpoint, "bids_monopole_midpoint"
+            elif not intranat and has_point(midpoint):
+                xyz = midpoint
+                source = f"{localization_source}_midpoint" if prepared else "bids_monopole_midpoint"
                 exported = ""
-            elif options["excel_fallback"]:
+            elif not intranat and options["excel_fallback"]:
                 xyz, source = excel_bipole(ea, eb)
                 if "proxy" in source and not options["allow_single_excel_contact"]:
                     xyz, source = MISSING, "unavailable"
                 exported = ""
             else:
                 xyz, source, exported = MISSING, "unavailable", ""
-            a_source = "bids_contact" if has_point(a) else "unavailable"
-            b_source = "bids_contact" if has_point(b) else "unavailable"
+            a_source = contact_source if has_point(a) else "unavailable"
+            b_source = contact_source if has_point(b) else "unavailable"
             if options["excel_fallback"] and a_source == "unavailable" and has_point(ea):
                 a, a_source = ea, "roi_excel_contact"
             if options["excel_fallback"] and b_source == "unavailable" and has_point(eb):
@@ -128,14 +144,14 @@ def coordinates(runs, config):
             result.append({
                 "site_id": key, "participant_id": subject, "PAT": patient,
                 "positive": positive, "negative": negative,
-                "coordinate_source": source, "bids_localization_source": source_by_subject.get(subject, ""),
+                "coordinate_source": source, "bids_localization_source": localization_source,
                 "positive_coordinate_source": a_source, "negative_coordinate_source": b_source,
                 **dict(zip("XYZ", xyz)),
                 **dict(zip(("positive_X", "positive_Y", "positive_Z"), a)),
                 **dict(zip(("negative_X", "negative_Y", "negative_Z"), b)),
                 "bipole_exported_region": exported,
-                "positive_exported_region": exported_region(native, positive, "") if a_source == "bids_contact" else "",
-                "negative_exported_region": exported_region(native, negative, "") if b_source == "bids_contact" else "",
+                "positive_exported_region": exported_region(native, positive, "") if a_source == contact_source else "",
+                "negative_exported_region": exported_region(native, negative, "") if b_source == contact_source else "",
                 "roi_excel_region": "aINS" if member in excel_labels else "pINS" if member in pins else "",
                 "roi_excel_Insula_DV": excel_labels.get(member, ""),
             })

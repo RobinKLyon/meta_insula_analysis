@@ -1,0 +1,63 @@
+---
+title: "sEEGma"
+subtitle: "sEEG Mapping and Analysis"
+toc: false
+page-layout: full
+---
+
+sEEGma takes intracranial EEG (sEEG, ECoG) from raw recordings to robust statistical results. It
+localises the electrodes, turns the recordings into iEEG-BIDS datasets and analyses them. The
+anatomy file made by the localisation is read by the preprocessing, whose BIDS dataset is what the
+analysis library works on.
+
+![](slides/seegma_overview.svg){.part-diagram fig-alt="Overview of sEEGma: localisation, preprocessing and the analysis library"}
+
+::: {.part-grid}
+
+::: {}
+### [Localisation](localisation/README.md)
+
+From a post-implant CT and a pre-implant T1 to the patient's anatomy file: every contact's name,
+its position in the patient's T1 and in MNI space, and its anatomical labels (FreeSurfer 8).
+[`seegma-localise view`](localisation/viewer.md) shows the contacts in the browser, for one patient
+or a cohort, and names electrodes by hand.
+:::
+
+::: {}
+### [Preprocessing](preprocessing/README.md)
+
+Numbered steps run on every recording: a cleaned EDF copy, triggers, bad channels, the iEEG-BIDS
+dataset, sleep stages for a night, band envelopes and epochs. One `cfg.py` holds what is specific to
+a study. `seegma-preproc` runs the steps from the command line or a browser page;
+[`seegma-intake`](preprocessing/intake.md) first makes a pseudonymised copy of the raw data.
+:::
+
+::: {}
+### [Analysis](analysis/README.md)
+
+The `seegma` package: spectral measures, single-patient and group statistics, decoding, RSA,
+encoding models, spikes and sleep. Functions take arrays, times and channel names, and return
+arrays or tables.
+:::
+
+:::
+
+## Getting started
+
+[Install](install.md) the `seegma` environment, then take [a first run](first_run.md): a task
+recording of a synthetic patient, a sleep night, a localisation or a group analysis. The
+[tutorial](analysis/tutorial.md) analyses a synthetic cohort with a known answer, from raw traces to
+a group result, in a few seconds and without data. [An example report](tutorial_report.html) shows
+the HTML page an analysis writes.
+
+The options of `seegma-intake`, `seegma-localise` and `seegma-preproc` are on the
+[command-line tools](cli.md) page. The [reference](reference/index.qmd) documents every function the
+library exports; most carry a runnable example, which the test suite runs.
+
+## Authors and licence
+
+sEEGma was developed primarily by Flore Boscher and [Nathan Faivre](https://nfaivre.gitlab.io/), at
+the [Laboratoire de Psychologie et NeuroCognition](https://lpnc.univ-grenoble-alpes.fr/fr) (LPNC, CNRS). It is released under the MIT
+licence; a few files taken from other projects keep their own licence (see the repository's
+`licenses/` folder). What changed between versions, and which changes alter results, is in the
+[changelog](site/changelog.qmd).

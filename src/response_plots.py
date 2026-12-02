@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter
 import numpy as np
 
-from .parameters import BANDS
+from .parameters import BANDS, BAND_DISPLAY_NAMES
 
 
 def _write_response_barplot(
@@ -105,20 +105,11 @@ def _write_response_barplot(
 
     axis.axhline(0, color="black", linewidth=0.8)
     axis.set_xticks(x_positions)
-    axis.set_xticklabels(bands)
-    axis.set_xlabel("Frequency band")
+    axis.set_xticklabels([BAND_DISPLAY_NAMES.get(band, band) for band in bands])
+    axis.set_xlabel("Frequency band" if all(band in BANDS for band in bands) else "Measure")
     axis.set_ylabel("Responding sites (%)")
-    axis.set_title(title, pad=28)
-    axis.text(0.5, 1.01, positive_subtitle, transform=axis.transAxes,
-              ha="center", va="bottom", fontsize=10)
-    axis.text(0.5, 0.975, negative_subtitle, transform=axis.transAxes,
-              ha="center", va="top", fontsize=10)
-    axis.text(
-        0.5, 0.945,
-        "Dark bars: Fisher test significant; light bars: not significant",
-        transform=axis.transAxes, ha="center", va="top", fontsize=9,
-        color="#444444",
-    )
+    axis.set_title(f"{title}\n{positive_subtitle}   ·   {negative_subtitle}\n"
+                   "Barres foncées si le test de Fisher est significatif", pad=12)
     axis.yaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{abs(value):g}%"))
     axis.legend(title="Region")
     axis.grid(axis="y", alpha=0.25)
@@ -253,12 +244,14 @@ def plot_bar_plot_compare_gain_loss_responses_multiple_bands(
             bottoms += heights
 
     axis.set_xticks(x_positions)
-    axis.set_xticklabels(bands)
-    axis.set_xlabel("Frequency band")
+    axis.set_xticklabels([BAND_DISPLAY_NAMES.get(band, band) for band in bands])
+    has_scalar_measures = any(BANDS[band] is None for band in bands)
+    measure_label = "measure" if has_scalar_measures else "frequency band"
+    axis.set_xlabel(measure_label.capitalize())
     axis.set_ylabel("Sites (%)" if metric in {" \\% ", "percent"} else "Sites (count)")
     sign_label = f" ({response_sign} responses)" if response_sign else ""
     axis.set_title(
-        "Gain/loss response categories by frequency band and insular subregion"
+        f"Gain/loss response categories by {measure_label} and insular subregion"
         + sign_label,
         pad=15,
     )

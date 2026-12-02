@@ -1,0 +1,83 @@
+# What release/make_public.py does to a tagged commit of this repository before it becomes one
+# commit of the public repository (https://gitlab.com/seegma/seegma). Paths are from the root of the
+# repository. Blocks of Markdown between <!-- site:skip --> and <!-- /site:skip --> are lab-only:
+# they are left out of the public repository as they are left out of the website.
+
+# files and folders that stay private (a folder ends with /)
+exclude = [
+  "release/",
+  "tests/test_public_release.py",
+  "docs/server.md",
+  "docs/server_jobs.md",
+  "docs/server_check.sh",
+  "CHANGELOG_archive.md",
+]
+
+# files of the public repository taken from elsewhere in this one: public path = source path
+[overlay]
+".gitlab-ci.yml" = "release/public-gitlab-ci.yml"
+
+# text replaced in every text file, in this order
+[[replace]]
+old = "git@gricad-gitlab.univ-grenoble-alpes.fr:lpnc-nfaivre/seegma.git"
+new = "https://gitlab.com/seegma/seegma.git"
+
+[[replace]]
+old = "https://gricad-gitlab.univ-grenoble-alpes.fr/lpnc-nfaivre/seegma"
+new = "https://gitlab.com/seegma/seegma"
+
+[[replace]]
+old = "gricad-gitlab.univ-grenoble-alpes.fr/lpnc-nfaivre/seegma"
+new = "gitlab.com/seegma/seegma"
+
+[[replace]]
+old = "https://lpnc-nfaivre.gricad-pages.univ-grenoble-alpes.fr/seegma/"
+new = "https://seegma.gitlab.io/seegma/"
+
+# What the snapshot is searched for once cleaned. level "block": the release stops; "warn": listed
+# for a look. mask: the match is printed with letters as a and digits as 9. The terms of the private
+# terms file (real subject codes, names: see release/README.md) are searched too, as "block" and
+# masked.
+
+[[rule]]
+name = "lab server"
+level = "block"
+pattern = '(?i)\bbig-?volta\b|\bbig-?meta\b|metaction|big-lpnc|\bm26103\b|nova\.u-ga\.fr|gricad-gitlab-ci'
+
+[[rule]]
+name = "lab storage"
+level = "block"
+pattern = '(?i)securevault|/mnt/vault|152\.77\.\d{1,3}\.\d{1,3}|\bfaivren\b|(?-i:\bSTOCKAGE\b|\bNFAIVRE\w*)'
+
+[[rule]]
+name = "private repository"
+level = "block"
+pattern = 'gricad-gitlab\.univ-grenoble-alpes\.fr|gricad-pages|lpnc-nfaivre'
+
+[[rule]]
+name = "subject code"
+level = "block"
+mask = true
+# the synthetic codes of the docs and tests (GRE_YYYY_QZ.., ans9NN, ans000) pass
+pattern = '\b(?:GRE|Gre|gre)_\d{4}_(?![Qq][Zz])[A-Za-z]{3,5}\b|\b(?:ans|anas|ang)(?!9\d\d\b|000\b)\d{3}\b'
+
+[[rule]]
+name = "secret"
+level = "block"
+mask = true
+pattern = 'glpat-[\w-]{20,}|gh[pousr]_[A-Za-z0-9]{36}|-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|xox[abprs]-[\w-]{10,}'
+
+[[rule]]
+name = "mentions gricad"
+level = "warn"
+pattern = '(?i)\bgricad\b'
+
+[[rule]]
+name = "server path"
+level = "warn"
+pattern = '/scratch/|/data[12]\b|/Users/\w+|/home/(?!runner\b|me\b|you\b)\w+'
+
+[[rule]]
+name = "email address"
+level = "warn"
+pattern = '[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.(?:fr|com|org|net|edu|eu|io)\b'

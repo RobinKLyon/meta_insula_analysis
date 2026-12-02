@@ -1,0 +1,6 @@
+# the website (see _quarto.yml): Quarto's cache and output, and the reference quartodoc writes
+/.quarto/
+**/*.quarto_ipynb
+/_site/
+/reference/
+/objects.json

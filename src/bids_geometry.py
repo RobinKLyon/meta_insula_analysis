@@ -47,6 +47,8 @@ AXES = ["X", "Y", "Z"]
 
 
 MISSING = np.full(3, np.nan)
+INTRANAT_COLUMNS = {"x", "y", "z", "mni_julich", "bipolar_reference", "bipolar_x", "bipolar_y", "bipolar_z",
+                   "bipolar_mni_julich"}
 
 
 def read_tsv(path):
@@ -94,7 +96,7 @@ def previous_contact(contact):
     return None
 
 
-def mni_table(recordings):
+def mni_table(recordings, *, intranat=False):
     """Find the applicable MNI electrodes sidecar, in millimetres."""
     found = {}
     for recording in recordings:
@@ -108,13 +110,17 @@ def mni_table(recordings):
                 meta = json.loads(sidecar.read_text(encoding="utf-8-sig"))
                 space = str(meta.get("iEEGCoordinateSystem", "")) + str(meta.get("iEEGCoordinateSystemDescription", ""))
                 factor = {"m": 1000, "cm": 10, "mm": 1}.get(meta.get("iEEGCoordinateUnits"))
-                found[path] = ({contact_key(row["name"]): row for row in read_tsv(path)}, factor) if (
-                    "mni" in space.lower() and factor is not None
-                ) else None
+                found[path] = None
+                if "mni" in space.lower() and factor is not None:
+                    rows = read_tsv(path)
+                    if not intranat or (rows and INTRANAT_COLUMNS <= rows[0].keys()):
+                        found[path] = {contact_key(row["name"]): row for row in rows}, factor
             if found[path] is not None:
                 break
     tables = [table for table in found.values() if table is not None]
     if not tables:
+        if intranat:
+            raise ValueError(f"Missing MNI electrodes table with IntrAnat bipolar and Jülich columns for {recordings[0]}")
         return {}, 1
     if any(table != tables[0] for table in tables[1:]):
         raise ValueError(f"Conflicting per-run MNI electrode tables: {list(found)}")

@@ -1,0 +1,201 @@
+task: PBLT
+task_config: task_configs/pblt.json
+profile: tfr_integration  # Surcharge ponctuelle avec --profile.
+subjects: []
+
+paths:
+  bids: E:/DATA_PBLT_BIDS_intranat
+  atlas_python: C:/Users/Robin/anaconda3/envs/meta_env/python.exe
+  plot_python: C:/Users/Robin/anaconda3/envs/insula-plot/python.exe
+  roi_file: ../../JULICH_ATLAS_PARTIALISATION/PBLT_ROIs_all_sheets_julich.xlsx
+  roi_julich_fallback: ../../JULICH_ATLAS_PARTIALISATION/PBLT_ROIs_cut_julich.xlsx
+  surface_assets: C:/Users/Robin/neuromaps-data/atlases
+  seegma: src/seegma-main
+  insula_plotter: ../insula_mni152_plotter_v13
+  fit_examples: outputs/seegma_fit_examples_3_150_hz
+  output: outputs/supp_analyses/aperiodic_task
+
+coordinates:
+  excel_fallback: true
+  allow_single_excel_contact: true
+  use_insular_contact_for_mixed_bipoles: true
+  require_explicit_outside: true
+
+selection:
+  parcellation:
+    atlas: julich
+    space: mni152
+  regions:
+    dorsal: [Id4, Id6, Id7]
+    ventral: [Ia2, Ia3, Id8, Id9, Id10]
+    posterior: [Id1, Id2, Id3, Id5, Ig1, Ig2, Ig3, Ia1]
+  methods:
+    julich: [dorsal, ventral, posterior]
+    excel: [dorsal, ventral, posterior]
+    julich_contact: [dorsal, ventral, posterior]
+
+events:
+  require_behavior_match: false
+  measured_only: true
+
+epoch:
+  tmin: -6.0
+  tmax: 3.0
+  sfreq: 512
+  resample_half_length: 10
+  resample_kaiser_beta: 5.0
+
+tfr:
+  first_frequency_hz: 4
+  octave_step: 0.1
+  frequency_points: 58
+  low_frequency_max_hz: 32
+  low_cycles: 6
+  high_window_seconds: 0.1875
+  smoothing_divisor: 3
+  time_step_samples: 20
+  output_tmin: -4
+  output_tmax: 2.5
+  demean_epoch: true
+  power_db: true
+  workers: 12
+  batch_size: 12
+
+integration:
+  tmin: 0
+  tmax: 1
+  baseline: raw
+  baseline_tmin: -1.3
+  baseline_tmax: -0.7
+  bands:
+    Theta: [4, 8]
+    Alpha: [8, 12]
+    Beta: [12, 30]
+    Gamma: [30, 50]
+    HFA: [50, 150]
+
+intermediate:
+  measures: [band_power, aperiodic_exponent, aperiodic_offset]
+  band_power_source: tfr
+  specparam:
+    window: [0.0, 1.0]
+    fmin: 3.0
+    fmax: 150
+    segment_seconds: 1.0
+    peak_width_limits: [1.0, 12.0]
+    max_n_peaks: 6
+    min_r_squared: null
+    bands: {}  # Ex. alpha: [8, 12], puis ajouter periodic_alpha à measures.
+
+tfr_analysis:
+  enabled: true
+  weight_by_patient: true
+  vlim: 3
+  alpha: 0.05
+  min_trials_per_outcome: 3
+  window_seconds: 0.2
+
+methods: [julich, excel, julich_contact]
+alpha: 0.05
+
+barplots:
+  measures: all
+  regions: [dorsal, ventral, posterior]
+  fisher:
+    alpha: 0.05
+    correction: none
+
+models:
+  measures: all
+  per_band_preset: regional_patient
+  p_adjustment: fdr_bh
+  workers: 3
+
+temporal_response_categories:
+  enabled: true
+  sign: both
+  bands: all
+  regions: [dorsal, ventral, posterior]
+  mode: both
+  window_start: 0.0
+  window_end: 1.0
+  step: 0.25
+  interval_size: 0.25
+  n_points: null
+  smooth_window: 1
+
+tfr_power_by_response_category:
+  enabled: true
+  sign: both
+  bands: all
+  regions: [dorsal, ventral, posterior]
+  categories: [loss_only, gain_only, both, both_prefer_loss, both_prefer_gain, neither]
+  tmin: -1.0
+  tmax: 2.0
+
+insula:
+  enabled: true
+  bands: all
+  colors: [response, t_value]
+  signs: [positive, negative]
+  include_neither: [true, false]
+  t_limit: 13
+  workers: 3
+
+comparisons:
+  enabled: true
+  regions: [dorsal, ventral]
+  insula_bands: all
+  disagreement_maps: true
+
+# Exemples par essai et analyse annexe sur toute la tâche.
+fit_examples:
+  method: julich
+  outcomes: [0, 2]
+  sites:
+    - {site_id: 'sub-GRE2014AUDe:X2-X1', run: 1}
+    - {site_id: 'sub-GRE2014BARf:X3-X2', run: 1}
+    - {site_id: "sub-LYONNEURO2014FEPk:A'6-A'5", run: 1}
+
+analysis:
+  method: julich
+  response_variant: tfr_integration
+  start_codes: [10, 15, 20, 25, 30, 35, 40, 45]
+  seconds_after_last_feedback: 2.0
+  response_bands: [Theta, Alpha, Beta, Gamma, HFA]
+  examples_per_region: 2
+  workers: 4
+
+# Chaque profil ne précise que les réglages qu’il remplace.
+profiles:
+  tfr_integration:
+    derivative_subfolder: tfr_integration
+    intermediate:
+      cache_band_peaks: true  # Même fit par essai que dans seegma_integration.
+  seegma_integration:
+    derivative_subfolder: seegma_integration
+    intermediate:
+      band_power_source: seegma
+      cache_band_peaks: true
+  tfr_only:
+    paths:
+      seegma: null
+    tfr:
+      workers: 4
+    intermediate:
+      measures: [band_power]
+      band_power_source: tfr
+  aperiodic_analysis:
+    derivative_subfolder: tfr_integration
+    paths:
+      analysis_output: outputs/seegma_aperiodic_analysis
+    intermediate:
+      cache_band_peaks: true
+    barplots:
+      measures: [aperiodic_exponent, aperiodic_offset]
+    models:
+      measures: [aperiodic_exponent, aperiodic_offset]
+    temporal_response_categories:
+      enabled: false
+    tfr_power_by_response_category:
+      enabled: false

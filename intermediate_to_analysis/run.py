@@ -8,10 +8,13 @@ from pathlib import Path
 import subprocess
 import sys
 
+from bids_to_analysis_tfr.cache import analysis_signature, cached_analysis, surface_inputs
 from bids_to_analysis_tfr.common import (
-    PROJECT, VERSION, derivative_root, fingerprint, load_config, now, read_table, stage_log, write_json, write_table,
+    DEFAULT_CONFIG, PROJECT, VERSION, derivative_root, fingerprint, load_config, now, read_table, stage_log,
+    uses_legacy_pblt_events, write_json, write_table,
 )
 from src.parameters import BANDS
+from src.task_config import requested_measures
 
 from .responses import site_identity, site_responses
 
@@ -43,15 +46,47 @@ def provenance(config, config_path, manifest, intermediate):
     }
 
 
-def run(config_path, only):
-    config = load_config(config_path)
-    root = derivative_root(config["paths"]["bids"])
-    source = root / "intermediate_data"
+def run(config_path, only, profile=None):
+    config = load_config(config_path, profile)
+    task = config["task_definition"]
+    root = derivative_root(config["paths"]["bids"], config["task"])
+    source = config["paths"].get("intermediate_data") or root / "intermediate_data"
     intermediate = read_json(source / "metadata.json")
     manifest = read_json(root / "tfr_manifest.json")
-    integration = intermediate["integration"]
+    previous_task = manifest["config"].get("task", "PBLT")
+    previous_events = intermediate.get("task_events")
+    same_events = uses_legacy_pblt_events(config) if previous_events is None else task["events"] == previous_events
+    if config["task"].casefold() != previous_task.casefold() or not same_events:
+        raise ValueError("The intermediate data use different task events. Regenerate them with the matching TFR YAML.")
+    target = config["paths"].get("analysis_output") or root / "group" / "analysis"
     paths = [root / path for path in intermediate["sources"]]
-    target = root / "group" / "analysis"
+    inputs = [source / name for name in ("metadata.json", "sites.tsv", "trials.tsv.gz")]
+    if only in {"all", "temporal"}:
+        inputs.extend(paths)
+    if only in {"temporal", "insula"}:
+        inputs.extend(target / name for name in ("response_source.json", "site_responses.tsv"))
+    if only in {"all", "insula"} and config["insula"]["enabled"]:
+        inputs.extend(surface_inputs(config["paths"]))
+    sections = ("task_definition", "methods", "alpha", "barplots", "models", "temporal_response_categories",
+                "tfr_power_by_response_category", "insula", "comparisons")
+    signature = analysis_signature({"stage": only, "settings": {key: config[key] for key in sections}},
+                                   inputs, "intermediate_to_analysis", "bids_to_analysis_tfr")
+    with cached_analysis(target, f"analysis_{only}", signature) as pending:
+        if pending:
+            _run(config_path, only, config, manifest, intermediate, source, paths, target, signature)
+
+
+def _run(config_path, only, config, manifest, intermediate, source, paths, target, signature):
+    task = config["task_definition"]
+    integration = intermediate["integration"]
+    available = intermediate.get("measures", list(integration["bands"]))
+    response_measures = (available if only == "models" else
+                         requested_measures(config["barplots"]["measures"], available, "barplots.measures"))
+    config["response_measures"] = response_measures
+    model = config["models"]
+    model_enabled = (only in {"all", "models"} and bool(model["contrasts"])
+                     and (model["per_band"] or model["all_bands"]))
+    model_measures = requested_measures(model["measures"], available, "models.measures") if model_enabled else []
     sites = read_table(source / "sites.tsv")
     methods = config["methods"]
     if not methods or set(methods) - set(sites["method"]):
@@ -60,10 +95,12 @@ def run(config_path, only):
     BANDS.clear()
     BANDS.update(integration["bands"])
     record = provenance(config, config_path, manifest, intermediate)
+    record["signature"] = signature
 
     response_key = fingerprint({
         "trial_table": (source / "trials.tsv.gz").stat().st_mtime_ns, "alpha": config["alpha"],
         "site_ids": sorted(sites["site_id"].unique()),
+        "task": task, "response_measures": response_measures, "contrasts": config["barplots"]["contrasts"],
     })
     if only in {"all", "responses", "models"}:
         trials = read_table(source / "trials.tsv.gz")
@@ -84,7 +121,7 @@ def run(config_path, only):
         from .reports import response_reports
 
         print("Site comparisons, Fisher barplots and CSVs", flush=True)
-        responses = site_responses(trials, integration, config["alpha"])
+        responses = site_responses(trials, response_measures, config)
         write_table(target / "site_responses.tsv", responses)
         write_json(target / "response_source.json", {"signature": response_key})
         for method, cohort in sites.groupby("method", sort=False):
@@ -101,26 +138,27 @@ def run(config_path, only):
     plotter = None
     if only in {"all", "insula"} and config["insula"]["enabled"]:
         executable = config["paths"].get("plot_python") or sys.executable
+        profile_args = ["--profile", config["profile"]] if "profile" in config else []
         print("Rendering insula maps and comparisons", flush=True)
         plotter = subprocess.Popen([str(executable), "-B", "-m", "intermediate_to_analysis.views",
-                                    str(config_path), str(source), str(target)], cwd=PROJECT)
+                                    str(config_path), str(source), str(target), *profile_args], cwd=PROJECT)
     diagnostics = []
     try:
         with ProcessPoolExecutor(max_workers=config["models"]["workers"]) as pool:
             pending = []
-            if only in {"all", "models"} and (config["models"]["per_band"] or config["models"]["all_bands"]):
+            if model_enabled:
                 from .models import fit_method
 
                 print("Fitting per-band and joint LMMs", flush=True)
                 pending = [
                     pool.submit(fit_method, target / method, trials.loc[trials["site_id"].isin(cohort["site_id"])],
-                                cohort, integration["bands"].copy(), config["models"])
+                                cohort, integration["bands"].copy(), model, task["contrasts"], model_measures)
                     for method, cohort in sites.groupby("method", sort=False)
                 ]
             temporal = config["temporal_response_categories"]["enabled"] or (
                 config["tfr_power_by_response_category"]["enabled"]
             )
-            if only in {"all", "temporal"} and temporal:
+            if only in {"all", "temporal"} and temporal and task.get("response_categories"):
                 from .temporal import temporal_analyses
 
                 print("Temporal response categories and TFR category traces", flush=True)
@@ -143,10 +181,11 @@ def run(config_path, only):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=Path(__file__).with_name("config.yaml"))
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    parser.add_argument("--profile", help="Override the profile selected in the YAML")
     parser.add_argument("--only", choices=["all", "responses", "models", "temporal", "insula"], default="all")
     args = parser.parse_args()
-    run(args.config.resolve(), args.only)
+    run(args.config.resolve(), args.only, args.profile)
 
 
 if __name__ == "__main__":

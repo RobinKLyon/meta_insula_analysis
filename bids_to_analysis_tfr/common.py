@@ -12,35 +12,75 @@ import traceback
 import pandas as pd
 import yaml
 
+from src.task_config import load_task
+
 
 PROJECT = Path(__file__).resolve().parents[1]
+DEFAULT_CONFIG = PROJECT / "config.yaml"
 
 DERIVATIVE = "pblt-insula"
 VERSION = "2.0.0"
-CONTRASTS = {"gain": (2, 0), "loss": (1, 3), "gain_vs_loss": (2, 1)}
-CONTRAST_LABELS = {"gain": "+1 vs 0 · gain", "loss": "−1 vs 0 · perte", "gain_vs_loss": "+1 vs −1"}
-OUTCOMES = {0: "gain_manque", 1: "perte", 2: "gain", 3: "perte_evitee"}
 METHODS = ("julich", "excel", "julich_contact")
 REGIONS = {"dorsal": "Dorsale", "ventral": "Ventrale", "posterior": "Postérieure"}
 
 
-def load_config(path):
-    path = Path(path).resolve()
+def merge_config(base, overrides):
+    result = base.copy()
+    for key, value in overrides.items():
+        if isinstance(value, dict) and isinstance(result.get(key), dict):
+            result[key] = merge_config(result[key], value)
+        else:
+            result[key] = value
+    return result
+
+
+def read_config(path, parents=()):
+    if path in parents:
+        raise ValueError(f"Circular YAML inheritance at {path}")
     config = yaml.safe_load(path.read_text(encoding="utf-8-sig"))
-    for key, value in config.get("paths", {}).items():
-        if value is not None:
-            config["paths"][key] = (path.parent / value).resolve()
+    if not isinstance(config, dict):
+        raise ValueError(f"Expected a YAML mapping in {path}")
+    for settings in (config, *config.get("profiles", {}).values()):
+        for key, value in settings.get("paths", {}).items():
+            if value is not None:
+                settings["paths"][key] = (path.parent / value).resolve()
+        if settings.get("task_config"):
+            settings["task_config"] = str((path.parent / settings["task_config"]).resolve())
+    if parent := config.pop("extends", None):
+        config = merge_config(read_config((path.parent / parent).resolve(), (*parents, path)), config)
     return config
 
 
-def derivative_root(bids):
-    return Path(bids) / "derivatives" / DERIVATIVE
+def load_config(path, profile=None, *, use_profiles=True):
+    path = Path(path).resolve()
+    config = read_config(path)
+    profiles = config.pop("profiles", {})
+    default_profile = config.pop("profile", None)
+    if use_profiles and (selected := profile or default_profile):
+        if selected not in profiles:
+            raise ValueError(f"Unknown profile {selected!r} in {path}. Available: {', '.join(profiles)}")
+        config = merge_config(config, profiles[selected])
+        config["profile"] = selected
+    load_task(config, path)
+    if folder := config.pop("derivative_subfolder", None):
+        if Path(folder).name != folder or folder in {".", ".."}:
+            raise ValueError("derivative_subfolder must be a single directory name")
+        paths = config["paths"]
+        root = derivative_root(paths["bids"], config["task"])
+        paths.setdefault("intermediate_data", root / "intermediate_data" / folder)
+        paths.setdefault("analysis_output", root / "group" / "analysis" / folder)
+    return config
 
 
-def description(bids):
+def derivative_root(bids, task="PBLT"):
+    name = DERIVATIVE if task.casefold() == "pblt" else f"{DERIVATIVE}-task-{task.lower()}"
+    return Path(bids) / "derivatives" / name
+
+
+def description(bids, task="PBLT"):
     source = json.loads((bids / "dataset_description.json").read_text(encoding="utf-8-sig"))
-    write_json(derivative_root(bids) / "dataset_description.json", {
-        "Name": "PBLT insula derivatives", "BIDSVersion": source["BIDSVersion"],
+    write_json(derivative_root(bids, task) / "dataset_description.json", {
+        "Name": f"{task} insula derivatives", "BIDSVersion": source["BIDSVersion"],
         "DatasetType": "derivative", "GeneratedBy": [{"Name": DERIVATIVE, "Version": VERSION}],
         "DatasetLinks": {"raw": "../.."},
     })
@@ -52,6 +92,13 @@ def source_uri(path, bids):
 
 def fingerprint(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def uses_legacy_pblt_events(config):
+    # Manifests written before task JSONs stored outcomes using this fixed event mapping.
+    return (config["task"].casefold() == "pblt"
+            and fingerprint(config["task_definition"]["events"])
+            == "3450e2d6dc91f3766f79a886b8cb481aad58b90ff284b3b083cce734b2ffcbc0")
 
 
 def file_version(path, base):

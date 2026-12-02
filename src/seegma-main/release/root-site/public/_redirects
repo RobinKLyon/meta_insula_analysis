@@ -1,0 +1,5 @@
+# GitLab Pages applies the first rule that matches. /seegma/... reaches this project only while the
+# project seegma publishes no site: show a page instead of redirecting it again (a loop).
+/seegma/* /unpublished.html 200
+# every other address but the root (public/index.html) goes to the documentation
+/* /seegma/:splat 301

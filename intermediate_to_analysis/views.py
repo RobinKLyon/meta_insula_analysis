@@ -9,6 +9,7 @@ import pandas as pd
 from PIL import Image, ImageDraw
 
 from bids_to_analysis_tfr.common import atomic_target, load_config, read_table, stage_log, write_csv, write_json
+from src.parameters import BAND_DISPLAY_NAMES
 
 from .comparisons import DISAGREEMENTS, METHOD_LABELS
 
@@ -73,6 +74,8 @@ def render_method(target, method, cohort, responses, config, disagreements, band
     from src.insula_surface import COLORS, register, surface_setup
 
     options = config["insula"]
+    task = config["task_definition"]
+    map_contrast = task["contrasts"].get(task.get("map_contrast"))
     destination = target / method
     output = destination / "fig/summary/mni_sites"
     reduced = target / "comparisons/desaccords"
@@ -90,12 +93,14 @@ def render_method(target, method, cohort, responses, config, disagreements, band
         write_json(destination / "data/insula/config.json", {
             **options, "style": style, "surface_assets": config["paths"]["surface_assets"],
             "projection": "nearest_julich_vertex_in_registered_mni", "view": "merged", "asset": "fsLR-32k",
-            "t_value_contrast": [2, 1], "legacy_csv_t_value": "category-specific median contrast",
+            "t_value_contrast": map_contrast["outcomes"] if map_contrast else None,
+            "legacy_csv_t_value": "category-specific median contrast",
         })
         merged = projected.merge(responses, on="site_id", how="inner", validate="one_to_many")
         for band in bands:
             frame = merged.loc[merged["band"].eq(band)]
-            if "response" in options["colors"]:
+            measure_label = BAND_DISPLAY_NAMES.get(band, band)
+            if task.get("response_categories") and "response" in options["colors"]:
                 for sign in options["signs"]:
                     data = frame.loc[frame["available"]].copy()
                     if data.empty:
@@ -106,7 +111,7 @@ def render_method(target, method, cohort, responses, config, disagreements, band
                     csv_path = destination / "data/gain_loss_responses/mni_site_csv" / f"{band}_{sign}.csv"
                     write_csv(csv_path, data)
                     direction = "positives" if sign == "positive" else "négatives"
-                    color_style = {**style, "title": f"{METHOD_LABELS[method]} · {band} · réponses {direction}"}
+                    color_style = {**style, "title": f"{METHOD_LABELS[method]} · {measure_label} · réponses {direction}"}
                     for include in sorted(options["include_neither"], reverse=True):
                         use = data if include else data.loc[data["status"].ne("neither")]
                         folder = "with_neither" if include else "without_neither"
@@ -120,10 +125,11 @@ def render_method(target, method, cohort, responses, config, disagreements, band
                         if render_map(path, subset, setup, title):
                             disagree_maps[(band, sign)] = path
                             write_csv(reduced / "data" / f"{method}_{band}_{sign}.csv", subset)
-            if "t_value" in options["colors"]:
-                data = frame.loc[frame["overall_t"].notna()].copy()
-                data["status"], data["color"], data["t_value"] = "neither", COLORS["neither"], data["overall_t"]
-                t_style = {**style, "title": f"{METHOD_LABELS[method]} · {band} · Welch +1 vs −1"}
+            if map_contrast and "t_value" in options["colors"]:
+                t_column = f"{map_contrast['response_key']}_t"
+                data = frame.loc[frame[t_column].notna()].copy()
+                data["status"], data["color"], data["t_value"] = "neither", COLORS["neither"], data[t_column]
+                t_style = {**style, "title": f"{METHOD_LABELS[method]} · {measure_label} · Welch {map_contrast['label']}"}
                 path = output / "t_value" / f"{band}_mni_sites.png"
                 if render_map(path, data, setup, t_style, t_value=True):
                     full_maps[(band, "t_value")] = path
@@ -169,8 +175,9 @@ if __name__ == "__main__":
     parser.add_argument("config", type=Path)
     parser.add_argument("intermediate", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--profile")
     args = parser.parse_args()
-    settings = load_config(args.config)
+    settings = load_config(args.config, args.profile)
     sites = read_table(args.intermediate / "sites.tsv")
     sites = sites.loc[sites["method"].isin(settings["methods"])]
     render(args.output, settings, sites, read_table(args.output / "site_responses.tsv"))

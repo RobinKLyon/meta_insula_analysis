@@ -1,0 +1,102 @@
+[build-system]
+requires = ["setuptools>=77"]   # license / license-files as SPDX (PEP 639)
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "seegma"
+dynamic = ["version"]   # library/seegma/__init__.py __version__; CITATION.cff repeats it (tested)
+description = "sEEGma: sEEG Mapping and Analysis - electrode localisation, preprocessing to BIDS, analysis tools"
+readme = "README.md"
+requires-python = ">=3.10"
+# MIT; ied_janca.py (from epycom) is Apache 2.0; the port of SleepSEEG and its models (seegma.sleep) are CC BY 4.0
+license = "MIT AND Apache-2.0 AND CC-BY-4.0"
+# the two spike detectors taken from AiED (MIT) and epycom (Apache 2.0) ship with their licences, the
+# port of SleepSEEG with its attribution; preprocessing/FileReader.py (GPL) is not part of the package
+# (licenses/README.md)
+license-files = ["LICENSE", "licenses/aied-LICENSE.txt", "licenses/epycom-LICENSE.txt",
+                 "licenses/sleepseeg-CC-BY-4.0.txt"]
+authors = [{ name = "Nathan Faivre" }, { name = "Flore Boscher" }]
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "pandas>=2.0",
+]
+
+[project.optional-dependencies]
+# Each extra is needed only by the subpackage named after it.
+mne = ["mne>=1.7", "joblib>=1.2"]      # io, preprocess, stats.cluster (n_jobs), spectral.tfr
+# preprocess.hf_noise_channels, preprocess.data_quality: the latter uses pyprep's internals
+# (removeTrend, utils._filter_design, utils._mad), hence the minor version pinned
+pyprep = ["mne>=1.7", "pyprep>=0.9,<0.10"]
+decoding = ["scikit-learn>=1.3", "joblib>=1.2"]   # decoding (n_jobs)
+rsa = ["scikit-learn>=1.3"]              # rsa (Ledoit-Wolf whitening)
+spectral = ["specparam>=1"]              # spectral.spectral_parameters (+ mne for the TFR)
+connectivity = ["mne>=1.7", "mne-connectivity>=0.6"]   # connectivity
+models = ["statsmodels>=0.14", "patsy"]  # stats.group, stats.lmm, stats.diagnostics; stats.ols (design_matrix: patsy)
+epochs = ["mne>=1.7", "autoreject>=0.4"]   # preprocess.amplitude_threshold (not in the seegma environment)
+ied = ["mne>=1.7", "joblib>=1.2"]         # preprocess.ied: detect_ieds_janca / detect_ieds_seeg
+aied = ["mne>=1.7", "joblib>=1.2", "matplotlib>=3.7", "pillow>=9",
+        "torch>=2", "torchvision>=0.15"]   # preprocess.ied_aied (+ 44 MB weights, fetched on first use);
+                                           # the seegma environment holds them. On Linux, PyPI's torch
+                                           # pulls CUDA: --extra-index-url https://download.pytorch.org/whl/cpu
+viz = ["matplotlib>=3.7", "nilearn>=0.10"]   # viz: 2D glass brain
+report = ["matplotlib>=3.7", "plotly>=5"]   # report (plotly: interactive figures only)
+sleep = ["matplotlib>=3.7", "mne>=1.7", "yasa>=0.7"]   # sleep: yasa_staging (SleepSEEG needs scipy only)
+# The windows a person works in (preprocess.crop, data_quality.inspect_channels, the electrode names
+# window of the pipeline): mne's Qt browser. The library never imports Qt; mne uses the browser when
+# it is installed and a screen is there.
+gui = ["mne>=1.7", "matplotlib>=3.7", "mne-qt-browser"]
+viz3d = ["matplotlib>=3.7", "mne>=1.7", "pyvista>=0.42"]  # viz: 3D surface (+ fsaverage download)
+localisation = ["nibabel>=5", "matplotlib>=3.7", "nilearn>=0.10",
+                "xlrd>=2", "tomli>=2; python_version<'3.11'"]   # + FreeSurfer 8 (external)
+# What the preprocessing pipeline (preprocessing/) needs from the library side; the pipeline's
+# own environment is environments/seegma.yml.
+pipeline = ["mne>=1.7", "psutil>=5",      # chunking (RAM sizing)
+            "micromed-io>=0.4.5",     # io.micromed
+            "neo>=0.14",              # io.neuralynx
+            "mne-bids>=0.19",         # bids
+            "pyprep>=0.9,<0.10"]      # preprocess.data_quality (pyprep's internal _filter_design, _mad)
+all = ["mne>=1.7", "scikit-learn>=1.3", "statsmodels>=0.14", "patsy", "matplotlib>=3.7",
+       "nilearn>=0.10", "nibabel>=5", "xlrd>=2", "tomli>=2; python_version<'3.11'",
+       "specparam>=1", "mne-connectivity>=0.6", "pyprep>=0.9,<0.10",
+       "psutil>=5", "micromed-io>=0.4.5", "neo>=0.14", "mne-bids>=0.19", "autoreject>=0.4"]
+# the test suite; tests/test_pipeline_smoke*.py also need what the pipeline does, and edfio (it
+# writes its synthetic recordings with mne.export)
+dev = ["pytest>=7", "mne>=1.7", "scikit-learn>=1.3", "statsmodels>=0.14", "patsy", "matplotlib>=3.7",
+       "nilearn>=0.10", "nibabel>=5", "xlrd>=2", "tomli>=2; python_version<'3.11'",
+       "specparam>=1", "mne-connectivity>=0.6", "pyprep>=0.9,<0.10", "psutil>=5",
+       "micromed-io>=0.4.5", "neo>=0.14", "mne-bids>=0.19", "edfio", "filelock", "pytest-xdist",
+       "plotly>=5"]   # the interactive report (its tests skip without it)
+
+[project.urls]
+Repository = "https://gricad-gitlab.univ-grenoble-alpes.fr/lpnc-nfaivre/seegma"
+Documentation = "https://gricad-gitlab.univ-grenoble-alpes.fr/lpnc-nfaivre/seegma/-/blob/main/docs/README.md"
+
+[project.scripts]
+seegma-localise = "seegma.localisation.cli:main"
+seegma-preproc = "seegma.preproc_cli:main"   # the step scripts of preprocessing/, run in order
+seegma-intake = "seegma.intake:main"   # the pseudonymised copy of the raw data, before step01
+
+[tool.setuptools.dynamic]
+version = { attr = "seegma.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["library"]
+
+[tool.setuptools.package-data]
+# the pretrained SleepSEEG models, exported from MATLAB (seegma.sleep.model): CC BY 4.0, as SleepSEEG
+"seegma.sleep" = ["models/*.json"]
+# the wordmark of the pages the library writes (seegma.report, seegma-preproc web)
+"seegma._assets" = ["*.svg"]
+
+[tool.pytest.ini_options]
+# The package is collected so that the runnable examples in docstrings are tested alongside
+# everything else, and cannot quietly stop working.
+testpaths = ["tests", "library"]
+addopts = "--doctest-modules"
+# `pytest -m "not slow"` leaves out what takes 10 s or more (the simulations that check a test holds
+# its level, the pipeline run on a synthetic study): about a minute while working on a change. Before
+# a commit, run the tests of what changed; the whole suite, slow included, is what CI runs on every
+# push (.gitlab-ci.yml) and what must be green before a merge.
+# `-n auto --dist loadscope` (pytest-xdist) runs it on every core, a module's tests on one worker.
+markers = ["slow: 10 s or more; left out by -m 'not slow' (CI runs everything)"]

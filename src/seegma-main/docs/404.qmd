@@ -1,0 +1,7 @@
+---
+title: "Page not found"
+toc: false
+---
+
+No page of the sEEGma documentation has this address. Start again from the [home page](index.qmd),
+or use the search at the top.

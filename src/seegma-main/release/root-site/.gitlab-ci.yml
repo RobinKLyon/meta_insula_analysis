@@ -1,0 +1,12 @@
+# The site of seegma.gitlab.io: it only sends every address to the documentation of sEEGma, which the
+# project seegma/seegma publishes at seegma.gitlab.io/seegma/ (public/_redirects; public/index.html
+# for the root, as a file takes priority over a redirect).
+pages:
+  image: alpine:3.20
+  script:
+    - "true"
+  artifacts:
+    paths:
+      - public
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
