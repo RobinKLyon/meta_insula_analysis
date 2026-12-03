@@ -1,4 +1,0 @@
-# What site/reference.py needs, beside Quarto itself (pip install -r site/requirements.txt).
-# quartodoc 0.11.1's numpydoc parsing breaks under griffe 2 (an option griffe 2 no longer takes).
-quartodoc==0.11.1
-griffe>=1.15,<2
