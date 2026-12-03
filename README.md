@@ -1,7 +1,7 @@
 # Pipeline PBLT de l’insula à partir de BIDS
 
 Le dossier **src** contient le calcul spectral, les tests, les modèles et les fonctions de figure repris du projet historique. `scripts.run_pipeline` enchaîne les deux étapes avec le profil choisi dans le fichier de configuration commun. [Méthodes et conventions](README_THEORIQUE.md) · [Cycle de vie des données et signatures de cache](README_DONNEES.md) · [Lire les désaccords](README_DESACCORDS.md).
-Pour le scatter de la réponse de chaque plot dans l'insula, le script utilise https://github.com/RobinKLyon/insula_plotter_visualisation.git . 
+Pour le scatter de la réponse de chaque plot dans l'insula, le script utilise seegma. 
 
 ## Lancer le pipeline
 
